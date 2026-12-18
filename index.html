@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Stabsportal Verwaltungsstab Landkreis Altenkirchen</title>
+<link rel="stylesheet" href="vendor/leaflet/leaflet.css">
+<link rel="stylesheet" href="css/app.css">
+<link rel="stylesheet" href="css/shell.css">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23001b28'/%3E%3Ctext x='16' y='22' font-size='16' text-anchor='middle' fill='white' font-family='Arial' font-weight='bold'%3EVS%3C/text%3E%3C/svg%3E">
+</head>
+<body>
+<div id="uebungsband" class="uebung" hidden>ÜBUNG · alle Werte fiktiv · keine Livedaten · ÜBUNG</div>
+<div class="app" id="app">
+  <header class="leiste" id="leiste">
+    <button id="menueKnopf" class="lk rund" title="Menü ein- oder ausklappen" aria-label="Menü ein- oder ausklappen"></button>
+    <img id="wappen" class="wappen" src="img/wappen.svg" alt="Wappen des Landkreises Altenkirchen" onerror="if(!this.dataset.p){this.dataset.p=1;this.src='img/wappen.png'}else{this.style.display='none'}">
+    <div class="titel">Stabsportal<small>Verwaltungsstab Landkreis Altenkirchen</small></div>
+    <label class="lfeld" title="Aktive Lage"><span>Lage</span><select id="lagewahl" class="lagewahl"></select></label>
+    <label class="lfeld" title="Betriebsart. In der Übung arbeitet das Programm nur mit fiktiven Werten."><span>Betriebsart</span>
+      <select id="betriebsart"><option>Vorsorge</option><option>Übung</option><option>Voralarm</option><option>Einsatz</option><option>Nachsorge</option></select></label>
+    <div id="kopfskala" class="kopfskala" title="Lagestufe der aktiven Lage"></div>
+    <span class="wachsen"></span>
+    <button id="hinweisKnopf" class="lk" title="Hinweise und Auswirkungen für meine Einheit"></button>
+    <button id="assistentKnopf" class="lk" title="Assistent: Fragen zum Programm, zur Lage, zu den Daten und zu Ihren Aufgaben"></button>
+    <button id="profilKnopf" class="lk profil" title="Wer arbeitet an diesem Platz? Name und Einheit ändern"></button>
+    <span class="uhr" id="uhr">--:--</span>
+  </header>
+  <div id="meldeleiste"></div>
+  <nav id="menue" aria-label="Hauptmenü"></nav>
+  <main id="inhalt">
+    <div class="seitenkopf" id="seitenkopf"></div>
+    <div id="seite"><div class="leer">Wird geladen …</div></div>
+  </main>
+</div>
+<script src="vendor/leaflet/leaflet.js"></script>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,4 @@
+Hier das amtliche Wappen des Landkreises Altenkirchen ablegen:
+  img/wappen.svg  (bevorzugt)  oder  img/wappen.png
+Die Seite zeigt es dann links im Kopf. Fehlt die Datei, bleibt der Platz leer.
+Bitte nur die amtliche Datei der Kreisverwaltung verwenden (Nutzung des Wappens ist der Behörde vorbehalten).

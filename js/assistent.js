@@ -1,0 +1,416 @@
+// Assistent: ein Fenster, das aus allem antwortet, was das Programm weiß.
+// Reihenfolge der Quellen: 1 Programmhilfe (Bedienung), 2 eigene Aufgaben, Anfragen, Hinweise, Vorschau,
+// 3 Lagewissen der aktiven Lage, 4 Mess- und Warnwerte (im Ernstfall amtlich, in der Übung fiktiv),
+// 5 Datenbasis des Kreises, 6 Empfehlungen je Aufgabe. Das alles läuft ohne KI und ohne Internet nach festen
+// Regeln und Suche. Ist die KI eingerichtet (Einstellungen), vertieft sie die Antwort mit Zugriff auf dieselben Quellen.
+// Antworten sind Vorschläge an den Stab. Fehlt eine Angabe, steht sie als Lücke da; nichts wird geschätzt.
+import { h, norm, zeit as uhr, datumZeit, dauerText, alterMin, md, download, toCSV, toast, sprachKnopf, anhaengen } from "./util.js";
+import { fenster, fensterOffen } from "./fenster.js";
+import { einstellung, setzeEinstellung, alle } from "./store.js";
+import { aktiveLageId, aktiveLage } from "./lagebuch.js";
+import { DB, KATEGORIEN } from "./datenbasis.js";
+import { EINHEITEN, einheitVon } from "./analyse.js";
+import * as A from "./aufgabe.js";
+import * as aw from "./auswirkungen.js";
+import * as lw from "./lagewissen.js";
+import { hilfeSuchen, FUNKTIONEN_HILFE } from "./hilfe.js";
+import { antworten } from "./antworten.js";
+import { empfehlungen } from "./empfehlung.js";
+import { vorlage, eur } from "./vorlagen.js";
+import { berechnen as lagestufe } from "./lagestufe.js";
+import { aufgabeOeffnen, neueAufgabeDialog, anfrageDialog, hinweisElement, einheitBadge, statusBadge, fristBadge } from "./aufgabe_fenster.js";
+
+let verlaufEl = null, eingabeEl = null, modusEl = null, chipsEl = null, laeuft = false;
+let protokoll = [];     // [{ rolle: "ich"|"er", el }] bleibt erhalten, wenn das Fenster geschlossen wird
+let kiVerlauf = [];     // Gesprächsverlauf für die KI
+const uebung = () => einstellung("betriebsart") === "Übung";
+const zeige = (view, opts) => window.stabsportal?.zeige(view, opts);
+
+// ------------------------------------------------------------------ Erkennen, worum es geht
+const RE = {
+  tun: /\b(was (muss|soll|kann) ich|meine aufgaben|zu tun|naechste[rn]? schritt|was steht an|was ist offen|womit (fange|soll)|was jetzt|todo)\b/,
+  getan: /\b(was habe ich|was haben wir|schon (getan|erledigt|gemacht)|bisher (getan|erledigt|gemacht)|erledigte aufgaben|was ist erledigt|abgeschlossene aufgaben)\b/,
+  vorschau: /\b(was kommt|kommt auf|vorschau|forecast|demnaechst|rechnen muss|entwickelt sich|entwicklung|prognose|als naechstes|worauf (muss|soll) ich mich)\b/,
+  hinweis: /\b(hinweis|hinweise|auswirkung|auswirkungen|betrifft mich|gesperrt|sperrung|sperrungen|blockiert|versperrt|zufahrt|lieferweg|weg frei|befahrbar|abhaengig)\b/,
+  stand: /\b(stand der lage|lagebild|lagestufe|ueberblick|uebersicht|zusammenfass\w*|fasse .* zusammen|wie ist die lage|wie steht es|status der lage|lagevortrag|was ist passiert|gesamtstand)\b/,
+  sperr: /\b(gesperrt\w*|sperrung\w*|blockiert|versperrt|befahrbar|strassen? (frei|zu)|baeume auf|bruecken?)\b/,
+  kosten: /\b(kosten|kostet|teuer|ausgaben|budget|wie viel geld|was haben wir ausgegeben)\b/,
+  empf: /\b(empfehl\w*|tipp|tipps|rat|vorgehen|wie gehe ich|was beachten|worauf achten|hinweise zu aufgabe|wen (kann|soll) ich|wer liefert|lieferant\w*|wie erledige)\b/,
+  extern: /\b(pegel|pegelstand|wetter|warnung|warnungen|warnlage|regen|niederschlag|wind|sturm|boe|boeen|orkan|strahlung|erdbeben|dwd|temperatur|hitze|messwerte?)\b/,
+  hilfe: /\b(wie (kann|lege|mache|erstelle|schliesse|oeffne|finde|aendere|funktioniert|geht|trage|zeichne|starte|beende|verschiebe|drucke|sende|lösche|loesche|stelle|richte|klappe|bekomme)|wo (finde|ist|kann|steht|sehe|stelle)|anleitung|bedienung|was kann (das programm|der assistent|ich hier|man hier)|welche funktionen|programmfunktion\w*)\b/,
+  einheit: /\b(was macht|aufgaben (der|von|des|bei)|stand (der|bei|von)|wie weit ist|einheit)\b/,
+  alle: /\b(alle aufgaben|aufgaben aller|alle einheiten|gesamte aufgaben|aufgabenstand)\b/,
+};
+const EINHEIT_RE = { LTG: /\b(leitung|landrat|gesamtleitung)\b/, LAGE: /\b(lage und dokumentation|dokumentation|einheit lage)\b/, PRESSE: /\b(presse|bevoelkerungsinformation|pressestelle)\b/, INNEN: /\b(innerer dienst|innere[nr]? dienst|personal|finanzen)\b/, ORDNUNG: /\b(ordnung|sicherheit|katastrophenschutz|ordnungsamt)\b/, GESUND: /\b(gesundheit|soziales|betreuung|gesundheitsamt)\b/, VERSORG: /\b(versorgung|infrastruktur|logistik)\b/, UMWELT: /\b(umwelt|veterinaer|wasserwirtschaft)\b/, VERB: /\b(verbindung|verbindungsperson\w*)\b/ };
+
+// ------------------------------------------------------------------ Bausteine der Darstellung
+const abschnitt = (quelle, ...kinder) => anhaengen(h("div", { class: "abschnitt" }, h("div", { class: "quelle" }, quelle)), ...kinder);
+const knopf = (text, fn, klasse = "klein") => h("button", { class: klasse, type: "button", onclick: fn }, text);
+const liste = (zeilen, geordnet = false) => h(geordnet ? "ol" : "ul", {}, ...zeilen.map(z => h("li", {}, ...[].concat(z))));
+const tabelle = (kopf, zeilen) => h("div", { class: "tabellenbox auto" }, h("table", { class: "tbl" }, h("thead", {}, h("tr", {}, ...kopf.map(k => h("th", {}, k)))), h("tbody", {}, ...zeilen.map(z => h("tr", {}, ...z.map(c => h("td", {}, c ?? "")))))));
+const aufgabeLink = a => h("a", { href: "#", title: "Aufgabe öffnen", onclick: e => { e.preventDefault(); aufgabeOeffnen(a.id); } }, `#${a.nr} ${a.titel}`);
+const datensatzLink = r => r.kennung ? h("a", { href: "#", title: "Karteikarte öffnen", onclick: async e => { e.preventDefault(); (await import("./karteikarte.js")).karteikarteFenster(r); } }, r.name) : (r.name || "");
+
+function aufgabeZeile(a, { mitEinheit = false } = {}) {
+  const n = A.naechsterSchritt(a), f = A.fortschritt(a);
+  return [aufgabeLink(a), " ", mitEinheit ? einheitBadge(A.einheitDer(a), true) : null, " ", A.offen(a) && a.frist ? fristBadge(a.frist) : null,
+    h("div", { class: "muted" }, `Stand: ${A.standKurz(a)} (${f.erledigt} von ${f.gesamt} Schritten)${n && A.offen(a) ? ". Nächster Schritt: " + n.titel : ""}${a.kosten?.netto ? ". Kosten rund " + eur(a.kosten.netto) + " netto" : ""}`)].filter(x => x != null);
+}
+
+// ------------------------------------------------------------------ Antworten aus den einzelnen Quellen
+async function lageDaten() {
+  const lageId = aktiveLageId();
+  if (!lageId) return { lageId: null, lage: null, aufg: [], anfragen: [], meine: A.meineEinheit() };
+  const [lage, aufg, anfragen] = await Promise.all([aktiveLage(), A.aufgabenDerLage(lageId), alle("anfrage", lageId)]);
+  return { lageId, lage, aufg, anfragen, meine: A.meineEinheit() };
+}
+const ohneLage = () => h("div", {}, "Es ist keine Lage aktiv. Oben in der Kopfzeile unter „Lage“ eine Lage anlegen oder wählen, oder im Menü Vorbereitung › Übungen eine Übung starten.");
+const ohneEinheit = () => h("div", {}, "Sie haben noch keine Einheit gewählt. ", knopf("Name und Einheit festlegen", () => window.stabsportal?.profil()));
+
+function teilTun(d) {
+  if (!d.lageId) return abschnitt("Meine Aufgaben", ohneLage());
+  if (!d.meine) return abschnitt("Meine Aufgaben", ohneEinheit());
+  const offen = A.ordnen(d.aufg.filter(a => A.einheitDer(a) === d.meine && A.offen(a)));
+  const anfr = d.anfragen.filter(q => q.an === d.meine && q.status === "offen");
+  const rot = aw.fuerEinheit(d.meine).filter(x => x.stufe >= 3);
+  const el = abschnitt(`Was muss ich tun · ${A.einheitName(d.meine)}`);
+  if (rot.length) anhaengen(el, h("div", { class: "alarm" }, `Zuerst: ${rot.length} ${rot.length === 1 ? "roter Hinweis" : "rote Hinweise"} für Ihre Einheit. `, knopf("Hinweise zeigen", () => frage("Welche Hinweise gibt es für mich?"))));
+  if (anfr.length) anhaengen(el, h("div", {}, h("b", {}, `${anfr.length} offene ${anfr.length === 1 ? "Anfrage" : "Anfragen"} an Ihre Einheit: `), anfr.slice(0, 4).map(q => `F${q.nr} ${A.ANFRAGE_ART[q.art] || q.art} von ${A.einheitName(q.von) === "ohne Einheit" ? (q.quelle || "Leitung") : A.einheitName(q.von)}: ${q.titel}`).join("; "), ". ", knopf("Am Arbeitsplatz beantworten", () => zeige("arbeitsplatz"))));
+  if (!offen.length) anhaengen(el, h("div", {}, "Für Ihre Einheit ist keine Aufgabe offen. Neue Aufgabe am Arbeitsplatz oben eintippen, oder im Lagebild eine Meldung auswerten."));
+  else anhaengen(el, h("div", {}, `${offen.length} offene ${offen.length === 1 ? "Aufgabe" : "Aufgaben"}, geordnet nach Schutzziel und Zeitfenster:`), liste(offen.slice(0, 8).map(a => aufgabeZeile(a)), true), offen.length > 8 ? h("div", { class: "muted" }, `und ${offen.length - 8} weitere auf der Aufgabentafel.`) : null);
+  if (offen[0]) anhaengen(el, h("div", { class: "zeile" }, knopf(`Empfehlung zu #${offen[0].nr}`, () => frage(`Empfehlung zu Aufgabe #${offen[0].nr}`)), knopf("Mein Arbeitsplatz", () => zeige("arbeitsplatz"))));
+  return el;
+}
+
+async function teilGetan(d) {
+  if (!d.lageId) return abschnitt("Was habe ich getan", ohneLage());
+  if (!d.meine) return abschnitt("Was habe ich getan", ohneEinheit());
+  const { eintraege } = await lw.sammeln(d.lageId);
+  const e = eintraege.filter(x => x.einheit === d.meine && ["Erledigte Aufgabe", "Aufgabenstand"].includes(x.art)).slice(0, 12);
+  const fertig = d.aufg.filter(a => A.einheitDer(a) === d.meine && a.status === "Abgeschlossen").length;
+  const el = abschnitt(`Was habe ich getan · ${A.einheitName(d.meine)}`);
+  if (!e.length) return anhaengen(el, h("div", {}, "Für Ihre Einheit ist in dieser Lage noch kein Schritt erledigt und keine Aufgabe abgeschlossen."));
+  return anhaengen(el, h("div", {}, `${fertig} abgeschlossene ${fertig === 1 ? "Aufgabe" : "Aufgaben"}. Letzte Schritte, neueste zuerst:`), liste(e.map(x => [h("b", {}, uhr(x.zeit) + " "), x.titel, x.text ? h("div", { class: "muted" }, x.text.slice(0, 220)) : null].filter(Boolean))),
+    h("div", { class: "muted" }, "Abgeschlossene Aufgaben stehen im Lagewissen und gehen in den nächsten Lagebericht ein."));
+}
+
+function teilVorschau(d) {
+  if (!d.lageId) return abschnitt("Was kommt auf mich zu", ohneLage());
+  const v = aw.vorschauFuer(d.meine || null).slice(0, 8);
+  const el = abschnitt("Was kommt auf mich zu");
+  if (!v.length) return anhaengen(el, h("div", {}, "Aus Fristen, Abläufen und der Prognose ergibt sich im Augenblick nichts, was Sie vorbereiten müssten."));
+  anhaengen(el, liste(v.map(x => [h("b", {}, `${x.wann}: `), x.titel, h("div", { class: "muted" }, x.text),
+    x.aktion?.typ === "aufgabe" && d.meine ? knopf("Als Aufgabe meiner Einheit anlegen", () => neueAufgabeDialog({ titel: x.aktion.titel, prio: x.aktion.prio, schutzziel: x.aktion.schutzziel, beschreibung: x.aktion.beschreibung })) : null].filter(Boolean))));
+  anhaengen(el, h("div", { class: "muted" }, "Annahmen aus Fristen, Abläufen und der Regelprognose. Keine Vorhersage."));
+  return el;
+}
+
+function teilHinweise(d) {
+  if (!d.lageId) return null;
+  const hw = aw.fuerEinheit(d.meine || null).slice(0, 6);
+  const el = abschnitt(d.meine ? `Hinweise und Auswirkungen · ${A.einheitName(d.meine)}` : "Hinweise und Auswirkungen");
+  if (!hw.length) return anhaengen(el, h("div", {}, "Zurzeit liegt kein Hinweis vor, der Ihre Aufgaben berührt. Das Programm prüft laufend Sperrungen auf Lieferwegen, überschrittene Fristen, Abhängigkeiten zwischen Aufgaben und neue Meldungen am Ort einer Aufgabe."));
+  for (const x of hw) anhaengen(el, hinweisElement(x));
+  return el;
+}
+
+function teilSperrungen(d) {
+  if (!d.lageId) return null;
+  const sp = aw.aktuell().sperr || {}, q = sp.quellen || [], br = sp.brueckenNichtFrei || [];
+  const el = abschnitt("Sperrungen und Brücken laut Lagekarte");
+  if (!q.length && !br.length) return anhaengen(el, h("div", {}, "Auf der Lagekarte ist keine Sperrung und kein gesperrter Bereich eingetragen, und für keine Brücke ist ein Befund festgehalten. Das heißt nur: Dem Stab ist nichts gemeldet."));
+  if (q.length) anhaengen(el, h("div", {}, `${q.length} ${q.length === 1 ? "Eintrag sperrt" : "Einträge sperren"} Wege:`), liste(q.slice(0, 12).map(x => [h("b", {}, `${x.art}: `), x.name, x.wer ? h("span", { class: "muted" }, ` · ${x.wer}`) : null, x.e?.notiz ? h("div", { class: "muted" }, x.e.notiz.slice(0, 200)) : null, " ", x.art !== "Brücke" && x.e?.id ? knopf("zeigen", () => zeige("karte", { eintrag: x.e.id })) : null].filter(Boolean))));
+  const nurBefund = br.filter(b => b.status !== "gesperrt");
+  if (nurBefund.length) anhaengen(el, h("div", {}, h("b", {}, "Brücken mit Einschränkung: "), nurBefund.slice(0, 8).map(b => `${b.name || "Brücke"}: ${b.status}`).join("; "), "."));
+  const wege = [...(aw.aktuell().wege?.values() || [])].filter(w => w.art && w.art !== "frei");
+  if (wege.length) anhaengen(el, h("div", { class: "warnung" }, `${wege.length} ${wege.length === 1 ? "Lieferweg einer Aufgabe ist" : "Lieferwege von Aufgaben sind"} davon betroffen. Die Hinweise oben nennen Aufgabe, Ursache und Umweg.`));
+  anhaengen(el, h("div", { class: "zeile" }, knopf("Karte öffnen", () => zeige("karte"))), h("div", { class: "muted" }, "Grundlage sind die Einträge der Lagekarte und die Brückenbefunde dieser Lage, nicht eine amtliche Verkehrsmeldung."));
+  return el;
+}
+
+async function teilStand(d) {
+  if (!d.lageId) return abschnitt("Stand der Lage", ohneLage());
+  const [stufe, wissen, ber] = await Promise.all([lagestufe(d.lage), lw.sammeln(d.lageId), lw.fuerBericht(d.lageId)]);
+  const el = abschnitt("Stand der Lage");
+  anhaengen(el, h("div", {}, h("b", {}, d.lage.titel), `, Betriebsart ${einstellung("betriebsart", "Vorsorge")}, läuft seit ${dauerText(d.lage.beginn)}. Lagestufe `, h("b", {}, `${stufe.stufe.name} (${stufe.wert} von 100)`), stufe.gruende?.[1] ? `; größter Einfluss: ${stufe.gruende.slice(1).sort((a, b) => (b.punkte || 0) - (a.punkte || 0))[0].text}.` : "."));
+  const je = EINHEITEN.map(e => { const a = d.aufg.filter(x => A.einheitDer(x) === e.id); const off = a.filter(A.offen); return { e, off: off.length, ueber: off.filter(A.ueberfaellig).length, fertig: a.filter(x => x.status === "Abgeschlossen").length }; }).filter(x => x.off || x.fertig);
+  if (je.length) anhaengen(el, tabelle(["Einheit", "offen", "überfällig", "erledigt"], je.map(x => [einheitBadge(x.e.id, true), x.off, x.ueber ? h("b", { class: "ueberfaellig" }, x.ueber) : "0", x.fertig])));
+  else anhaengen(el, h("div", { class: "muted" }, "Noch keine Aufgaben in dieser Lage."));
+  const neu = wissen.eintraege.filter(x => ["Meldung", "Lagekarte", "Erledigte Aufgabe", "Entscheidung", "Brücke", "Veröffentlichung"].includes(x.art)).slice(0, 6);
+  if (neu.length) anhaengen(el, h("div", { style: "margin-top:6px" }, h("b", {}, "Zuletzt im Lagewissen:")), liste(neu.map(x => [h("span", { class: "muted" }, `${uhr(x.zeit)} ${x.art}${x.verlaesslichkeit ? " [" + x.verlaesslichkeit + "]" : ""}: `), x.titel])));
+  if (ber.summe) anhaengen(el, h("div", {}, `Kosten bisher: rund ${eur(ber.summe)} netto geschätzt${ber.summeIst ? ", davon laut Rechnung " + eur(ber.summeIst) : ""}.`));
+  anhaengen(el, h("div", { class: "zeile" }, knopf("Lagewissen", () => zeige("lagewissen")), knopf("Lagebericht", () => zeige("lagebericht")), knopf("Aufgabentafel", () => zeige("aufgaben"))));
+  return el;
+}
+
+async function teilKosten(d, a) {
+  if (!d.lageId) return abschnitt("Kosten", ohneLage());
+  if (a) {
+    const k = a.kosten || {};
+    return abschnitt(`Kosten · Aufgabe #${a.nr}`, h("div", {}, aufgabeLink(a), `: geschätzt ${eur(k.netto)} netto${k.brutto ? " (" + eur(k.brutto) + " brutto)" : ""}${a.istKosten != null ? ", laut Rechnung " + eur(a.istKosten) + " netto" : ""}.`),
+      k.positionen?.length ? tabelle(["Posten", "Menge", "Satz", "netto"], k.positionen.map(p => [p.text || "", `${String(p.menge).replace(".", ",")} ${p.einheit || ""}`, eur(p.satz), eur(p.summe)])) : null,
+      h("div", { class: "muted" }, "Planungswert aus dem Ablauf und den Kostensätzen dieses Arbeitsplatzes (Einstellungen). Verbindlich sind Angebot und Rechnung."));
+  }
+  const ber = await lw.fuerBericht(d.lageId);
+  const el = abschnitt("Kosten der Lage");
+  if (!ber.kosten.length) return anhaengen(el, h("div", {}, "Bisher sind keine Kosten angefallen: Es gibt noch keine Aufgabe mit Mengen oder Preisen."));
+  anhaengen(el, tabelle(["Einheit", "geschätzt netto", "laut Rechnung", "offen / erledigt"], ber.kosten.map(k => [einheitVon(k.einheit) ? einheitBadge(k.einheit, true) : "ohne Einheit", eur(k.geschaetzt), k.ist ? eur(k.ist) : "–", `${k.offen} / ${k.erledigt}`])),
+    h("div", {}, h("b", {}, `Summe: ${eur(ber.summe)} netto geschätzt`), ber.summeIst ? `, davon laut Rechnung ${eur(ber.summeIst)}` : "", "."));
+  const teuer = d.aufg.filter(x => x.status !== "Verworfen" && x.kosten?.netto).sort((x, y) => y.kosten.netto - x.kosten.netto).slice(0, 5);
+  if (teuer.length) anhaengen(el, h("div", { style: "margin-top:6px" }, h("b", {}, "Größte Posten:")), liste(teuer.map(x => [aufgabeLink(x), ` ${eur(x.kosten.netto)}`])));
+  anhaengen(el, h("div", { class: "muted" }, "Schätzwerte aus den Abläufen und Kostensätzen. Angebote und Aufträge stehen im Menü Stab › Anforderungen, Kosten."));
+  return el;
+}
+
+function teilAufgabe(a, mitEmpfehlung = true) {
+  const el = abschnitt(`Aufgabe #${a.nr} · ${A.einheitName(A.einheitDer(a))}`);
+  anhaengen(el, h("div", {}, aufgabeLink(a), " ", statusBadge(a), " ", A.offen(a) && a.frist ? fristBadge(a.frist) : null),
+    h("div", {}, `Ablauf „${vorlage(a.vorlage).name}“, Stand: ${A.standKurz(a)}. Besteht seit ${dauerText(A.beginn(a), a.erledigt || Date.now())}. Kosten rund ${eur(a.kosten?.netto)} netto geschätzt.`));
+  const ch = A.chronik(a).slice(-6);
+  if (ch.length) anhaengen(el, h("div", { style: "margin-top:6px" }, h("b", {}, "Chronologie (letzte Einträge):")), liste(ch.map(c => [h("span", { class: "muted" }, uhr(c.zeit) + " "), c.text, c.von ? h("span", { class: "muted" }, " · " + c.von) : null].filter(Boolean))));
+  for (const x of aw.fuerAufgabe(a.id).slice(0, 3)) anhaengen(el, hinweisElement(x, { mitAufgabe: false }));
+  if (mitEmpfehlung && A.offen(a)) {
+    const emp = empfehlungen(a);
+    if (emp.length) anhaengen(el, h("div", { style: "margin-top:6px" }, h("b", {}, "Empfehlungen:")));
+    for (const e of emp.slice(0, 7)) anhaengen(el, h("div", { class: "empf" + (e.luecke ? " luecke" : "") }, h("b", {}, e.titel + (e.text ? ": " : "")), e.text || "",
+      e.zeilen?.length ? tabelle(["Name", "Ort", "Telefon", "km"], e.zeilen.slice(0, 5).map(z => [[datensatzLink(z.r || z), z.zusatz ? h("div", { class: "muted" }, z.zusatz) : ""], z.ort, z.telefon || h("span", { class: "luecke" }, "Lücke"), z.dist != null ? z.dist.toFixed(1).replace(".", ",") : ""])) : null));
+    anhaengen(el, h("div", { class: "muted" }, "Empfehlungen sind Vorschläge aus der Datenbasis. Telefonnummern mit Prüfstatus „ungeprüft“ vor dem Anruf prüfen."));
+  }
+  anhaengen(el, h("div", { class: "zeile" }, knopf("Aufgabe öffnen", () => aufgabeOeffnen(a.id), "klein primaer")));
+  return el;
+}
+
+function teilEinheit(d, id) {
+  const a = A.ordnen(d.aufg.filter(x => A.einheitDer(x) === id && A.offen(x))), fertig = d.aufg.filter(x => A.einheitDer(x) === id && x.status === "Abgeschlossen");
+  const el = abschnitt(`Einheit ${A.einheitName(id)}`);
+  if (!d.lageId) return anhaengen(el, ohneLage());
+  anhaengen(el, h("div", { class: "muted" }, einheitVon(id)?.zweck || ""));
+  if (!a.length && !fertig.length) return anhaengen(el, h("div", {}, "Diese Einheit hat in der Lage noch keine Aufgabe."));
+  if (a.length) anhaengen(el, h("div", {}, `${a.length} offen:`), liste(a.slice(0, 8).map(x => aufgabeZeile(x)), true));
+  if (fertig.length) anhaengen(el, h("div", {}, `${fertig.length} erledigt: `, fertig.slice(-4).map(x => `#${x.nr} ${x.titel}`).join("; "), "."));
+  if (id !== d.meine && d.meine) anhaengen(el, h("div", { class: "zeile" }, knopf(`Anfrage an ${einheitVon(id)?.kurz || id} senden`, () => anfrageDialog({ an: id }))), h("div", { class: "muted" }, "Aufgaben einer anderen Einheit können Sie lesen, aber nicht ändern. Bitten gehen als Anfrage; die Einheit nimmt an oder lehnt ab."));
+  return el;
+}
+
+function teilAlle(d) {
+  if (!d.lageId) return abschnitt("Alle Aufgaben", ohneLage());
+  const off = A.ordnen(d.aufg.filter(A.offen));
+  const el = abschnitt("Alle offenen Aufgaben der Lage");
+  if (!off.length) return anhaengen(el, h("div", {}, "Keine offene Aufgabe."));
+  return anhaengen(el, liste(off.slice(0, 12).map(a => aufgabeZeile(a, { mitEinheit: true })), true), off.length > 12 ? h("div", { class: "muted" }, `und ${off.length - 12} weitere.`) : null, h("div", { class: "zeile" }, knopf("Aufgabentafel öffnen", () => zeige("aufgaben"))));
+}
+
+async function teilExtern(d) {
+  const el = abschnitt(uebung() ? "ÜBUNG · fiktive Mess- und Warnwerte" : "Mess- und Warnwerte (amtliche Dienste)");
+  if (!d.lageId) return anhaengen(el, h("div", {}, "Ohne aktive Lage sind keine Werte gespeichert. "), knopf("Wetter und Pegel öffnen", () => zeige("extern")));
+  const ext = (await alle("lagedaten", d.lageId)).filter(x => x.art === "Externe Lage" && x.daten?.bewertung).sort((x, y) => y.zeit.localeCompare(x.zeit))[0];
+  if (!ext) return anhaengen(el, h("div", {}, uebung() ? "Die Übung hat noch keine Werte geliefert." : "Für diese Lage wurden noch keine Werte abgerufen. Ich rufe sie nicht von selbst ab; der Abruf erfolgt bewusst auf der Seite „Wetter und Pegel“. "), knopf("Wetter und Pegel öffnen", () => zeige("extern")));
+  const alt = alterMin(ext.zeit);
+  if (ext.fiktiv) anhaengen(el, h("div", { class: "alarm" }, "Alle folgenden Werte sind erfunden und gehören zur Übung. Es wurde nichts live abgerufen."));
+  else if (alt > 30) anhaengen(el, h("div", { class: "warnung" }, `Der letzte Abruf ist ${Math.round(alt)} Minuten alt und damit veraltet (älter als 30 Minuten). Bitte neu abrufen.`));
+  const b = ext.daten.bewertung;
+  anhaengen(el, h("div", {}, `Stand ${datumZeit(ext.zeit)}:`), b.length ? liste(b.map(x => h("span", { class: x.ernst >= 3 ? "ueberfaellig" : "" }, x.text.replace(/^ÜBUNG \(fiktiver Wert\): /, "")))) : h("div", {}, "Keine Schwelle der Rollenbeschreibung erreicht."));
+  anhaengen(el, h("div", { class: "zeile" }, knopf("Wetter und Pegel öffnen", () => zeige("extern"))), h("div", { class: "muted" }, ext.fiktiv ? "Quelle: Übungsleitung des Programms." : "Quelle: amtliche Dienste (Pegel RLP und NRW, DWD, BBK, BfS) mit Abrufzeit. Maßgeblich bleiben die amtlichen Meldewege."));
+  return el;
+}
+
+function teilHilfe(frageText) {
+  let f = hilfeSuchen(frageText, 3);
+  const t = norm(frageText);
+  const genau = FUNKTIONEN_HILFE.filter(x => t.includes(norm(x.titel)));
+  if (genau.length) f = [...genau, ...f.filter(x => !genau.includes(x))].slice(0, 3);
+  if (!f.length) return null;
+  const el = abschnitt("Programm · so geht es");
+  f.forEach((x, i) => anhaengen(el, h("div", { class: "empf" }, h("b", {}, x.titel), h("span", { class: "muted" }, ` · ${x.wo}`), h("div", {}, x.text), i === 0 || f.length === 1 ? liste(x.schritte, true) : null, x.ziel ? knopf("Dorthin wechseln", () => zeige(x.ziel)) : null)));
+  anhaengen(el, h("div", { class: "zeile" }, knopf("Ganze Hilfe", () => zeige("hilfe"))));
+  return el;
+}
+
+async function teilLagewissen(d, frageText) {
+  if (!d.lageId) return null;
+  const tr = (await lw.suchen(frageText, d.lageId, 8, { nurTreffer: true, minPunkte: 3 })).filter(x => x.art !== "Externe Werte").slice(0, 5);
+  if (!tr.length) return null;
+  const el = abschnitt("Lagewissen dieser Lage");
+  anhaengen(el, liste(tr.map(x => [h("span", { class: "muted" }, `${datumZeit(x.zeit)} · ${x.art}${x.verlaesslichkeit ? " [" + x.verlaesslichkeit + "]" : ""}${x.einheit ? " · " + (einheitVon(x.einheit)?.kurz || x.einheit) : ""}`), h("div", {}, h("b", {}, x.titel)), x.text && x.text !== x.titel ? h("div", { class: "muted" }, x.text.replace(/\s+/g, " ").slice(0, 260)) : null].filter(Boolean))),
+    h("div", { class: "zeile" }, knopf("Lagewissen öffnen", () => zeige("lagewissen"))));
+  return el;
+}
+
+function teilDatenbasis(a) {
+  const el = abschnitt("Datenbasis des Kreises", h("div", {}, h("b", {}, a.titel)));
+  if (a.text) anhaengen(el, h("div", { style: "white-space:pre-wrap" }, a.text));
+  if (a.zeilen?.length) {
+    const tb = h("tbody"), mehr = knopf(`Alle ${a.zeilen.length} anzeigen`, () => fuell(a.zeilen.length));
+    const fuell = n => {
+      tb.innerHTML = "";
+      for (const z of a.zeilen.slice(0, n)) { const r = z.r; tb.append(h("tr", {},
+        h("td", {}, datensatzLink(r), h("div", { class: "muted" }, z.zusatz || KATEGORIEN[r._kat]?.label || "")),
+        h("td", {}, [r.strasse, [r.plz, r.ort || r.ortsgemeinde].filter(Boolean).join(" ")].filter(Boolean).join(", ") || h("span", { class: "luecke" }, "Anschrift: Lücke")),
+        h("td", {}, r.telefon || r.nummer || h("span", { class: "luecke" }, "–")),
+        h("td", { style: "text-align:right;white-space:nowrap" }, z.dist != null ? z.dist.toFixed(1).replace(".", ",") + " km" : ""))); }
+      mehr.hidden = a.zeilen.length <= n;
+    };
+    anhaengen(el, h("div", { class: "tabellenbox auto" }, h("table", { class: "tbl" }, h("thead", {}, h("tr", {}, h("th", {}, "Name"), h("th", {}, "Anschrift"), h("th", {}, "Telefon"), h("th", {}, ""))), tb)),
+      h("div", { class: "zeile" }, mehr, knopf("Als Tabelle sichern", () => download("Antwort.csv", toCSV(a.zeilen.map(z => ({ Name: z.r.name, Art: z.zusatz, Strasse: z.r.strasse, PLZ: z.r.plz, Ort: z.r.ort, Gemeinde: z.r.ortsgemeinde, Telefon: z.r.telefon, Email: z.r.funktions_email, Entfernung_km: z.dist?.toFixed(1), Kennung: z.r.kennung, Pruefstatus: z.r.pruefstatus }))), "text/csv"))));
+    fuell(8);
+  }
+  for (const l of a.luecken || []) anhaengen(el, h("div", { class: "warnung" }, "Lücke: " + l));
+  if (a.hinweis) anhaengen(el, h("div", { class: "muted", style: "margin-top:6px" }, a.hinweis));
+  return el;
+}
+
+// ------------------------------------------------------------------ Regelantwort zusammenstellen
+// Liefert { teile: [Element], leer: bool, kontext: Kurztext für die KI }
+export async function antwort(frageText) {
+  const t = norm(frageText), d = await lageDaten();
+  const teile = [], treffer = [];
+  const dazu = (name, el) => { if (el) { teile.push(el); treffer.push(name); } };
+
+  // bestimmte Aufgabe: "#3", "Aufgabe 3"
+  const nr = /#\s*(\d+)/.exec(frageText)?.[1] || /\baufgabe (?:nr\.? ?|nummer )?(\d+)\b/.exec(t)?.[1];
+  const aufgabe = nr ? d.aufg.find(a => String(a.nr) === nr) : null;
+  if (nr && !aufgabe && d.lageId) dazu("aufgabe", abschnitt("Aufgabe", h("div", {}, `Eine Aufgabe #${nr} gibt es in dieser Lage nicht.`)));
+  if (aufgabe) { if (RE.kosten.test(t)) dazu("kosten", await teilKosten(d, aufgabe)); dazu("aufgabe", teilAufgabe(aufgabe)); }
+
+  if (!aufgabe) {
+    if (RE.tun.test(t)) dazu("tun", teilTun(d));
+    if (RE.getan.test(t)) dazu("getan", await teilGetan(d));
+    if (RE.vorschau.test(t)) dazu("vorschau", teilVorschau(d));
+    if (RE.sperr.test(t)) dazu("sperrungen", teilSperrungen(d));
+    if (RE.hinweis.test(t)) dazu("hinweise", teilHinweise(d));
+    if (RE.alle.test(t)) dazu("alle", teilAlle(d));
+    if (RE.einheit.test(t)) { const id = Object.keys(EINHEIT_RE).find(k => EINHEIT_RE[k].test(t)); if (id) dazu("einheit", teilEinheit(d, id)); }
+    if (RE.stand.test(t)) dazu("stand", await teilStand(d));
+    if (RE.kosten.test(t)) dazu("kosten", await teilKosten(d, null));
+    if (RE.empf.test(t) && d.meine && d.lageId && !treffer.includes("tun")) { const top = A.ordnen(d.aufg.filter(a => A.einheitDer(a) === d.meine && A.offen(a)))[0]; if (top) dazu("aufgabe", teilAufgabe(top)); }
+    if (RE.extern.test(t) && !RE.hilfe.test(t)) dazu("extern", await teilExtern(d));
+  }
+  const willHilfe = RE.hilfe.test(t);
+  if (willHilfe) dazu("hilfe", teilHilfe(frageText));
+
+  // Lagewissen: immer mitsuchen, außer bei reinen Bedienfragen
+  const APP = ["tun", "getan", "vorschau", "hinweise", "sperrungen", "alle", "einheit", "stand", "kosten", "extern"];
+  const appFrage = treffer.some(x => APP.includes(x));
+  if (!willHilfe && !aufgabe && (!appFrage || treffer.includes("sperrungen"))) dazu("lagewissen", await teilLagewissen(d, frageText));
+
+  // Datenbasis: gezielte Treffer (Art, Ort, Eigenschaft) immer; freie Namenssuche nur, wenn sonst nichts passt
+  if (!aufgabe && !willHilfe) {
+    const a = antworten(frageText);
+    const frei = /^(Treffer in der Datenbasis|Keine Antwort aus der Datenbasis)/.test(a.titel), fehlt = /^Datenbasis fehlt/.test(a.titel);
+    if (fehlt ? !appFrage : (a.zeilen?.length || a.text) && !/^Keine Antwort/.test(a.titel) && !(frei && (appFrage || treffer.includes("lagewissen")))) dazu("datenbasis", teilDatenbasis(a));
+  }
+  if (!teile.length) dazu("hilfe", teilHilfe(frageText));   // letzte Möglichkeit: Bedienhilfe nach Stichwort
+  return { teile, treffer, leer: !teile.length, kontext: treffer.length ? `Das Programm hat regelbasiert bereits geantwortet aus: ${treffer.join(", ")}.` : "Das Programm hat regelbasiert nichts gefunden." };
+}
+
+// ------------------------------------------------------------------ Fenster
+function blase(rolle, ...kinder) {
+  const el = anhaengen(h("div", { class: "asst-msg " + rolle }), ...kinder);
+  protokoll.push({ rolle, el });
+  if (verlaufEl) { verlaufEl.append(el); verlaufEl.scrollTop = verlaufEl.scrollHeight; }
+  return el;
+}
+const uebungMarke = () => uebung() ? h("div", { class: "uebung", style: "position:static;margin:-2px 0 6px;font-size:13px;padding:2px 8px" }, "ÜBUNG") : null;
+
+async function kiDa() { try { return (await import("./ki.js")).kiVerfuegbar(); } catch { return false; } }
+
+function vorschlaege() {
+  const lage = !!aktiveLageId(), einh = !!A.meineEinheit();
+  const v = lage && einh ? ["Was muss ich jetzt tun?", "Was kommt auf mich zu?", "Was habe ich getan?", "Welche Hinweise gibt es für mich?", "Wie ist der Stand der Lage?", "Was kostet die Lage bisher?"]
+    : ["Wie lege ich eine Aufgabe an?", "Wie starte ich eine Übung?", "Was kann das Programm?"];
+  v.push(uebung() ? "Wie sind die fiktiven Pegel- und Wetterwerte?" : "Wie lege ich eine Aufgabe an?", "Pflegeheime in Betzdorf", "Bauunternehmen in Daaden und 10 km Umkreis", "Notrufnummern");
+  return [...new Set(v)];
+}
+
+async function modusZeigen() {
+  if (!modusEl) return;
+  const ki = await kiDa(), n = DB.geladen ? Object.values(DB.kat).reduce((s, a) => s + a.length, 0) : 0;
+  modusEl.innerHTML = "";
+  const immer = h("input", { type: "checkbox", id: "asstKiImmer" }); immer.checked = !!einstellung("assistentKI", false);
+  immer.onchange = () => setzeEinstellung("assistentKI", immer.checked);
+  anhaengen(modusEl, `Quellen: Programmhilfe, Aufgaben, Lagewissen, ${uebung() ? "fiktive Übungswerte" : "Mess- und Warnwerte"}, Datenbasis${n ? " (" + n.toLocaleString("de-DE") + " Einträge)" : " (nicht geladen)"}. `,
+    ki ? h("label", { style: "white-space:nowrap" }, immer, ` KI (${einstellung("modell", "claude-fable-5-2").replace("claude-", "")}) immer vertiefen`) : h("span", {}, "KI nicht eingerichtet: Antworten nach festen Regeln und Suche. ", h("a", { href: "#", onclick: e => { e.preventDefault(); zeige("einstellungen"); } }, "Einrichten")));
+}
+
+function begruessen() {
+  const n = DB.geladen ? Object.values(DB.kat).reduce((s, a) => s + a.length, 0) : 0;
+  blase("er", uebungMarke(), h("div", {}, h("b", {}, "Guten Tag. "), "Fragen Sie mich nach Ihren Aufgaben, dem Stand der Lage, Kosten, Sperrungen, Mess- und Warnwerten, nach Einrichtungen und Betrieben im Kreis oder nach der Bedienung des Programms."),
+    h("div", { class: "muted", style: "margin-top:4px" }, `Ich kenne alle Programmfunktionen, das Lagewissen der aktiven Lage, die Aufgaben aller Einheiten und die Datenbasis des Kreises${n ? " mit " + n.toLocaleString("de-DE") + " Einträgen" : ""}. Was dort nicht steht, nenne ich als Lücke und erfinde es nicht. Meine Antworten sind Vorschläge an den Stab. Bei akuter Gefahr: 112 oder 110.`));
+}
+
+function chipsZeigen() {
+  if (!chipsEl) return;
+  chipsEl.innerHTML = "";
+  chipsEl.classList.toggle("kompakt", protokoll.length > 1);
+  for (const v of vorschlaege()) chipsEl.append(h("button", { type: "button", onclick: () => frage(v) }, v));
+}
+
+export function oeffnen(frageText = "") {
+  let f = fensterOffen("assistent");
+  if (!f) {
+    verlaufEl = h("div", { class: "asst-verlauf", "aria-live": "polite" });
+    modusEl = h("div", { class: "asst-modus" });
+    chipsEl = h("div", { class: "asst-vorschlaege" });
+    eingabeEl = h("textarea", { rows: 2, placeholder: "Frage eingeben, z. B. „Was muss ich jetzt tun?“ oder „Kitas in Wissen“ (Enter sendet)", "aria-label": "Frage an den Assistenten" });
+    eingabeEl.addEventListener("keydown", e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); frage(); } });
+    const mikro = sprachKnopf(eingabeEl);
+    const inhalt = h("div", { class: "asst" }, modusEl, verlaufEl, chipsEl,
+      h("div", { class: "asst-eingabe" }, eingabeEl, h("div", { class: "spalte", style: "display:flex;flex-direction:column;gap:6px" }, h("button", { class: "primaer", type: "button", onclick: () => frage() }, "Senden"), mikro,
+        h("button", { class: "klein", type: "button", title: "Gespräch leeren und neu beginnen", onclick: () => { protokoll = []; kiVerlauf = []; verlaufEl.innerHTML = ""; begruessen(); chipsZeigen(); } }, "Neu"))));
+    f = fenster({ id: "assistent", titel: "Assistent", breite: 620, hoehe: Math.min(820, window.innerHeight - 110), klasse: "asst-fenster", inhalt, onClose: () => { verlaufEl = eingabeEl = modusEl = chipsEl = null; } });
+    for (const p of protokoll) verlaufEl.append(p.el);
+    if (!protokoll.length) begruessen();
+    verlaufEl.scrollTop = verlaufEl.scrollHeight;
+  }
+  modusZeigen(); chipsZeigen();
+  if (frageText) frage(frageText); else setTimeout(() => eingabeEl?.focus(), 50);
+  return f;
+}
+
+export async function frage(text) {
+  if (!verlaufEl) { oeffnen(text); return; }
+  const q = (text ?? eingabeEl.value).trim();
+  if (!q || laeuft) return;
+  if (text == null) eingabeEl.value = "";
+  laeuft = true;
+  const meins = blase("ich", q);
+  const box = blase("er", uebungMarke());
+  try {
+    const a = await antwort(q);
+    for (const el of a.teile) box.append(el);
+    const ki = await kiDa();
+    if (a.leer) anhaengen(box, h("div", {}, "Dazu finde ich weder in der Programmhilfe noch in den Aufgaben, im Lagewissen oder in der Datenbasis etwas. Nennen Sie bitte Einrichtungsart und Ort (zum Beispiel „Kitas in Wissen“), eine Aufgabennummer (zum Beispiel „#3“) oder fragen Sie nach der Bedienung („Wie schließe ich eine Aufgabe ab?“)."),
+      ki ? null : h("div", { class: "muted", style: "margin-top:4px" }, "Freie Fragen beantwortet die KI, sobald sie in den Einstellungen eingerichtet ist."));
+    if (ki) {
+      const kiBox = h("div", { class: "abschnitt" }, h("div", { class: "quelle" }, "KI-Vertiefung"));
+      box.append(kiBox);
+      if (a.leer || einstellung("assistentKI", false)) kiFragen(q, a, kiBox);
+      else kiBox.append(knopf("Mit KI vertiefen", () => kiFragen(q, a, kiBox)));
+    }
+  } catch (e) { console.error(e); box.append(h("div", { class: "warnung" }, "Bei der Antwort ist ein Fehler aufgetreten: " + (e.message || e))); }
+  laeuft = false;
+  if (verlaufEl) verlaufEl.scrollTop = meins.offsetTop - 8;
+  chipsZeigen();
+}
+
+async function kiFragen(q, regel, box) {
+  box.innerHTML = ""; box.append(h("div", { class: "quelle" }, `KI-Vertiefung (${einstellung("modell", "claude-fable-5-2").replace("claude-", "")})`));
+  const wz = h("div", { class: "muted" }, "KI arbeitet …"), out = h("div", {});
+  box.append(wz, out);
+  try {
+    const ki = await import("./ki.js");
+    const r = await ki.fragen(kiVerlauf, `${q}\n\n(${regel.kontext} Antworte kurz und prüfe mit deinen Werkzeugen. Fehlende Angaben als Lücke mit Beschaffungsweg.)`, {
+      onText: t => { out.innerHTML = md(t); if (verlaufEl) verlaufEl.scrollTop = verlaufEl.scrollHeight; },
+      onWerkzeug: n => { wz.textContent = "Die KI liest: " + ({ datenbasis_suchen: "Datenbasis", lagewissen_lesen: "Lagewissen", aufgaben_lesen: "Aufgaben", hinweise_und_vorschau: "Hinweise und Vorschau", empfehlung_zu_aufgabe: "Empfehlungen", externe_lage_abrufen: uebung() ? "fiktive Übungswerte" : "amtliche Mess- und Warnwerte", lagestand_lesen: "Lagestand", web_search: "Internet" }[n] || n) + " …"; } });
+    out.innerHTML = md(r.text); wz.textContent = "";
+    if (r.vorschlaege?.length) {
+      const meine = A.meineEinheit();
+      box.append(h("div", { style: "margin-top:6px" }, h("b", {}, "Aufgabenvorschläge der KI:")), liste(r.vorschlaege.map(v => {
+        const e = einheitVon(v.einheit || v.funktion)?.id || "";
+        return [h("b", {}, v.titel), " ", e ? einheitBadge(e, true) : null, v.beschreibung ? h("div", { class: "muted" }, v.beschreibung) : null,
+          e && e === meine ? knopf("Als Aufgabe meiner Einheit anlegen", () => neueAufgabeDialog({ titel: v.titel, beschreibung: v.beschreibung || "", prio: v.prio || "2h", schutzziel: v.schutzziel || 4 }))
+            : knopf(e ? `Als Anfrage an ${einheitVon(e)?.kurz || e}` : "Als Anfrage an eine Einheit", () => anfrageDialog({ an: e || undefined, titel: v.titel, text: v.beschreibung || "", prio: v.prio || "2h", schutzziel: v.schutzziel || 4, art: "Vorschlag" }))].filter(Boolean);
+      })));
+    }
+  } catch (e) { wz.textContent = ""; out.textContent = "KI nicht erreichbar: " + (e.message || e); toast("KI nicht erreichbar", "warn"); }
+}

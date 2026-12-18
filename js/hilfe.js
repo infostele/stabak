@@ -1,0 +1,105 @@
+// Programmhilfe: Verzeichnis aller Funktionen. Der Assistent beantwortet daraus Fragen zur Bedienung,
+// die Hilfeseite zeigt es zum Nachschlagen. ziel = Menüpunkt, zu dem ein Knopf führt.
+import { norm } from "./util.js";
+
+export const FUNKTIONEN_HILFE = [
+  { id: "profil", titel: "Name und Einheit festlegen", wo: "oben rechts, Feld mit Ihrem Namen", ziel: null, stich: "anmelden profil name einheit orgaeinheit wechseln zuordnung schrift schriftgroesse",
+    text: "Jeder Arbeitsplatz gehört zu genau einer Stabseinheit. Davon hängt ab, welche Aufgaben Sie anlegen und bearbeiten dürfen.",
+    schritte: ["Oben rechts auf das Feld mit Name und Einheit klicken.", "Namen eintragen und die eigene Einheit wählen.", "„Übernehmen“ drücken. Die Schrift wird mit Strg und + größer, mit Strg und − kleiner."] },
+  { id: "arbeitsplatz", titel: "Mein Arbeitsplatz", wo: "Menü Meine Arbeit › Mein Arbeitsplatz", ziel: "arbeitsplatz", stich: "arbeitsplatz startseite ueberblick was muss ich tun was habe ich getan vorschau status kacheln",
+    text: "Die Startseite zeigt nur, was Ihre Einheit betrifft: was zu tun ist, Hinweise und Auswirkungen, was möglicherweise bald kommt, Anfragen, was erledigt wurde, den Stand der Einheit, die Lage und die anderen Einheiten.",
+    schritte: ["Oben in das Feld „Neue Aufgabe“ tippen und Enter drücken, um eine Aufgabe für die eigene Einheit anzulegen.", "In „Was muss ich tun“ den grünen Knopf mit dem nächsten Schritt drücken, sobald er erledigt ist.", "Eine Zeile anklicken, um die Aufgabe als Fenster zu öffnen."] },
+  { id: "kacheln", titel: "Bildschirm selbst einrichten", wo: "Mein Arbeitsplatz › ⚙ Ansicht anpassen", ziel: "arbeitsplatz", stich: "bildschirm anordnen kachel verschieben breite hoehe ausblenden einblenden layout individuell gestalten zuklappen aufklappen",
+    text: "Jede Kachel lässt sich verschieben, breiter oder schmaler stellen, in der Höhe ziehen, zuklappen, ausblenden oder als eigenes Fenster lösen. Die Anordnung bleibt an diesem Arbeitsplatz gespeichert.",
+    schritte: ["Kachel am Titel greifen und an die gewünschte Stelle ziehen.", "⇤ und ⇥ ändern die Breite, die untere Kante der Kachel die Höhe.", "▾ klappt zu, ✕ blendet aus, ⧉ löst die Kachel als verschiebbares Fenster.", "„⚙ Ansicht anpassen“ blendet Kacheln wieder ein oder stellt den Standard her."] },
+  { id: "fenster", titel: "Fenster verschieben", wo: "jedes Fenster", ziel: null, stich: "fenster verschieben groesse maximieren schliessen einklappen dialog",
+    text: "Aufgaben, Assistent, Hinweise und Karteikarten öffnen sich als Fenster. Mehrere Fenster können nebeneinander offen bleiben.",
+    schritte: ["An der dunklen Kopfzeile ziehen, um das Fenster zu verschieben.", "An der Ecke unten rechts ziehen, um die Größe zu ändern.", "▁ klappt das Fenster ein, ▢ füllt den Bildschirm, ✕ schließt. Esc schließt ebenfalls.", "Auch Eingabedialoge lassen sich an ihrer Überschrift verschieben."] },
+  { id: "aufgabeNeu", titel: "Aufgabe anlegen", wo: "Mein Arbeitsplatz (Feld „Neue Aufgabe“) oder Aufgabentafel › „+ Aufgabe für …“", ziel: "aufgaben", stich: "aufgabe anlegen neu erstellen erteilen eintragen ort erkennen schutzziel vorschlag",
+    text: "Aufgaben legt jede Einheit nur für sich selbst an. So ist immer klar, wer zuständig ist. Das Programm erkennt aus dem Titel den passenden Ablauf, zum Beispiel Verpflegung, Gerät, Unterkunft oder Sperrung, rechnet die Kosten, schlägt das Schutzziel vor und trägt den Ort ein, wenn eine Ortsgemeinde des Kreises genannt ist (Ortsmitte als ungefähre Lage). Alles bleibt änderbar.",
+    schritte: ["Kurz eintragen, was zu tun ist, zum Beispiel „Verpflegung für 80 Einsatzkräfte in Kirchen“.", "Ablauf, Zeitfenster und Schutzziel prüfen. Für genaue Wege die Einrichtung als Ort wählen.", "Anlegen. Die Aufgabe öffnet sich als Fenster mit dem Ablauf."] },
+  { id: "anfrage", titel: "Etwas von einer anderen Einheit brauchen", wo: "Aufgabentafel › „Anfrage an andere Einheit“", ziel: "aufgaben", stich: "anfrage andere einheit bitten auftrag erteilen anweisung leitung hinweis senden zuweisen",
+    text: "Für andere Einheiten legen Sie keine Aufgaben an. Sie senden eine Anfrage. Die andere Einheit nimmt sie an, dann wird daraus deren Aufgabe, oder sie lehnt mit Begründung ab. Die Leitung kann eine Anweisung senden.",
+    schritte: ["„Anfrage an andere Einheit“ wählen, Einheit und Anliegen eintragen, senden.", "Die Zieleinheit sieht die Anfrage sofort unter „Anfragen“ und als Hinweis.", "Die Antwort erscheint bei Ihnen unter „Anfragen“ und als Hinweis."] },
+  { id: "ablauf", titel: "Ablauf und Status einer Aufgabe", wo: "Aufgabenfenster › Ablauf", ziel: "aufgaben", stich: "ablauf schritt status bestellt geliefert chronik verlauf fortschritt erledigt haken sachstand",
+    text: "Jede Aufgabe hat feste Schritte. Bei Verpflegung zum Beispiel: Bedarf ermittelt, angefragt, bestellt, unterwegs, geliefert, abgerechnet. Jeder erledigte Schritt bekommt Uhrzeit und Namen. So sieht jeder, ob bestellt oder schon geliefert ist.",
+    schritte: ["Aufgabe öffnen.", "Beim erledigten Schritt auf „✓ erledigt“ drücken, bei Bedarf eine kurze Notiz dazu.", "Unter „Chronik“ steht der ganze Verlauf mit Uhrzeiten."] },
+  { id: "kosten", titel: "Kosten einer Aufgabe", wo: "Aufgabenfenster › Mengen und Kosten", ziel: "aufgaben", stich: "kosten berechnung preis euro netto brutto mengen personen stunden saetze kostensaetze rechnung",
+    text: "Die Kosten rechnet das Programm aus Mengen und Sätzen selbst: Personen mal Tage mal Mahlzeiten, Gerät mal Stunden mit Zuschlägen. Die Sätze sind Planungsannahmen und unter Stab › Anforderungen und Kosten änderbar. Nach Abschluss lassen sich die tatsächlichen Kosten eintragen.",
+    schritte: ["Im Aufgabenfenster „Mengen und Kosten“ aufklappen.", "Mengen eintragen. Die Summe ändert sich sofort.", "Die Summen je Einheit stehen im Arbeitsplatz und im Lagebericht."] },
+  { id: "abschluss", titel: "Aufgabe abschließen", wo: "Aufgabenfenster › „Aufgabe abschließen“", ziel: "aufgaben", stich: "abschliessen beenden fertig erledigt schliessen rueckfrage ergebnis wieder oeffnen verwerfen",
+    text: "Eine beendete Aufgabe schließen Sie mit einem Klick ab. Das Programm fragt nach und bittet um einen Satz zum Ergebnis. Die abgeschlossene Aufgabe geht mit Ergebnis ins Lagewissen und in den Lagebericht. Abschließen kann nur die eigene Einheit.",
+    schritte: ["„Aufgabe abschließen“ drücken.", "Ergebnis in einem Satz eintragen, offene Schritte prüfen, bestätigen.", "Irrtum? „Wieder öffnen“ im Aufgabenfenster."] },
+  { id: "aufheben", titel: "Sperrung aufheben, wenn der Weg wieder frei ist", wo: "Abschluss einer Räumaufgabe oder Karte › Eintrag anklicken › „Aufheben“", ziel: "karte", stich: "sperrung aufheben frei geraeumt wieder befahrbar entwarnung eintrag beenden gilt nicht mehr loeschen",
+    text: "Eine Sperrung, ein Gefahrenbereich oder ein Ausfallgebiet wird aufgehoben, nicht gelöscht. Der Eintrag bleibt im Lagewissen und im Lagebericht nachvollziehbar, zählt aber nicht mehr für Wege und Hinweise. Schließt eine Einheit eine Räumaufgabe ab, fragt das Programm, ob die zugehörige Sperrung aufgehoben wird. Die Einheiten, deren Lieferung oder Anfahrt betroffen war, erhalten die Entwarnung „Weg wieder frei“.",
+    schritte: ["Räumaufgabe abschließen und im Abschlussfenster den Haken bei der Sperrung lassen.", "Oder in der Karte den Eintrag anklicken, „Aufheben“ wählen und den Grund eintragen.", "Irrtum? Eintrag anklicken und „Gilt wieder“ wählen."] },
+  { id: "tafel", titel: "Aufgabentafel: alle Einheiten oder nur meine", wo: "Menü Meine Arbeit › Aufgabentafel", ziel: "aufgaben", stich: "tafel kanban kartenansicht alle einheiten nur meine uebersicht liste tabelle filter",
+    text: "Die Tafel zeigt wahlweise alle Einheiten mit ihren Aufgaben nebeneinander oder nur die Aufgaben der eigenen Einheit. Dazu gibt es die Ansicht nach Status und eine Liste.",
+    schritte: ["Oben „Alle Einheiten“ oder „Nur meine Einheit“ wählen.", "Ansicht wählen: Tafel nach Einheit, Tafel nach Status oder Liste.", "Karte anklicken, um die Aufgabe zu öffnen."] },
+  { id: "auswirkungen", titel: "Hinweise und Auswirkungen", wo: "Glocke oben rechts, Kachel „Hinweise“", ziel: "arbeitsplatz", stich: "hinweis auswirkung zufahrt versperrt baeume gesperrt umweg abhaengigkeit warnung glocke betroffen",
+    text: "Das Programm prüft laufend, was neue Lageinformationen für laufende Aufgaben bedeuten. Beispiel: Verpflegung ist bestellt, inzwischen ist die Zufahrt gesperrt. Dann erhalten die betroffenen Einheiten einen roten Hinweis mit Vorschlägen. Geprüft werden Ort, Lieferweg im Straßennetz, Sperrungen und Gefahrenbereiche der Lagekarte, gesperrte Brücken, Abhängigkeiten zwischen Aufgaben, Fristen und Anfragen.",
+    schritte: ["Bei der Aufgabe unter „Ort, Lieferweg, Abhängigkeiten“ den Ort und möglichst den Lieferanten eintragen.", "Sperrungen in der Karte als Strecke oder Fläche mit der Bedeutung „Straßensperrung“ oder „Gefahrenbereich“ einzeichnen.", "Die Glocke zeigt neue Hinweise. Ein Klick öffnet die Aufgabe oder sendet eine vorbereitete Anfrage an die zuständige Einheit."] },
+  { id: "vorschau", titel: "Vorschau: was kommt auf mich zu", wo: "Mein Arbeitsplatz › Was kommt auf mich zu", ziel: "arbeitsplatz", stich: "vorschau forecast prognose bald naechste entwicklung",
+    text: "Die Vorschau nennt, was Ihre Einheit wahrscheinlich bald tun muss: nahende Fristen, Folgeschritte laufender Aufgaben, Wartende aus anderen Einheiten und Reaktionen aus der Prognose der Lage. Es sind Annahmen, keine Vorhersagen.",
+    schritte: ["Eintrag lesen.", "„Als Aufgabe übernehmen“ legt daraus eine Aufgabe für die eigene Einheit an."] },
+  { id: "karte", titel: "Karte und Zeichnungen", wo: "Menü Meine Arbeit › Karte", ziel: "karte", stich: "karte zeichnen kreis strecke flaeche rechteck ellipse notiz beschreiben sperrung gefahrenbereich einzeichnen aufgaben auf karte",
+    text: "Die Karte zeigt Einrichtungen, Straßen, Brücken, amtliche Karten, die Einträge der Lagekarte und die Aufgaben mit Ort. Jede Zeichnung wird beschrieben; die Beschreibung fließt ins Lagewissen, in den Lagebericht und in die Prüfung der Auswirkungen.",
+    schritte: ["„✏ Zeichnen“ oben links öffnen, Form und Bedeutung wählen, in die Karte klicken.", "Im Fenster beschreiben, was dort los ist, und angeben, ob es bestätigt ist.", "Unter „Aufgaben auf der Karte“ wählen: aus, meine Einheit oder alle Einheiten.", "In der Übung sind die Live-Ebenen (Wetterradar, aktuelle Pegel) gesperrt; Gefahrenkarten bleiben nutzbar."] },
+  { id: "lagebild", titel: "Meldung erfassen und auswerten", wo: "Menü Lage › Lagebild, Meldungen", ziel: "lage", stich: "meldung erfassen auswerten lagebild erstbewertung aufgabenvorschlaege regelwerk",
+    text: "Eine Meldung wird erfasst und nach dem Regelwerk ausgewertet: Erstbewertung, betroffene Einrichtungen, örtliche Gegebenheiten, Aufgabenvorschläge je Einheit. Vorschläge für die eigene Einheit werden zu Aufgaben, die übrigen gehen als Vorschlag an die jeweilige Einheit. Die übernommenen Aufgaben tragen den Ort der Meldung.",
+    schritte: ["Meldung eintragen oder einsprechen, Quelle und Verlässlichkeit angeben.", "„Auswerten“ drücken. Das Ergebnis steht direkt darunter.", "Vorschläge ankreuzen und „Ausgewählte übernehmen“ wählen."] },
+  { id: "lagewissen", titel: "Lagewissen", wo: "Menü Lage › Lagewissen", ziel: "lagewissen", stich: "lagewissen projektwissen was wissen wir bestaetigt unbestaetigt chronologie wissensstand",
+    text: "Alles, was der Stab in dieser Lage weiß, an einer Stelle: Meldungen, Beschreibungen der Kartenzeichnungen, erledigte Aufgaben mit Ergebnis, Stand der laufenden Aufgaben, Entscheidungen, Brückenstatus, Messwerte. Bestätigtes, Unbestätigtes und Annahmen sind gekennzeichnet.",
+    schritte: ["Nach Art, Einheit oder Stichwort filtern.", "Ein Klick auf einen Eintrag führt zur Quelle."] },
+  { id: "extern", titel: "Wetter und Pegel: Pegel, Warnungen, Wetter, Strahlung, Erdbeben", wo: "Menü Lage › Wetter und Pegel", ziel: "extern", stich: "pegel wetter warnung dwd live daten abrufen strahlung erdbeben externe",
+    text: "Im Ernstfall werden amtliche Daten abgerufen: Pegel, Warnungen, Vorhersage, Strahlung, Erdbeben. In der Betriebsart Übung ruft das Programm nichts ab und zeigt nur die fiktiven Werte der Übung, deutlich gekennzeichnet.",
+    schritte: ["Im Ernstfall „Aktuelle Daten jetzt abrufen“ drücken.", "In der Übung liefert die Übungssteuerung die Werte."] },
+  { id: "lagebericht", titel: "Lagebericht", wo: "Menü Lage › Lagebericht", ziel: "lagebericht", stich: "lagebericht bericht erstellen fortschreiben vortrag drucken",
+    text: "Der Lagebericht entsteht auf Knopfdruck aus dem Lagewissen: Lage vor Ort, Maßnahmen, abgeschlossene Aufgaben mit Ergebnis, Kosten je Einheit, offene Hinweise, Entscheidungsbedarf. Folgeberichte markieren Neues.",
+    schritte: ["„Lagebericht erzeugen“ drücken.", "Text prüfen, ergänzen, mit Zeit und Vortragendem speichern oder drucken."] },
+  { id: "logbuch", titel: "Stabstagebuch", wo: "Menü Lage › Stabstagebuch", ziel: "logbuch", stich: "logbuch stabstagebuch protokoll vermerk eintrag sicherung lagestand export",
+    text: "Das Stabstagebuch hält jeden Vorgang mit Uhrzeit und Verfasser fest: Aufgaben, Schritte, Abschlüsse, Anfragen, Karteneinträge, Entscheidungen. Einträge werden nie gelöscht. Hier lässt sich auch der Lagestand als Datei sichern.",
+    schritte: ["Vermerk oder Entscheidung eintragen.", "„Lagestand sichern (Datei)“ speichert alles als Datei."] },
+  { id: "uebung", titel: "Übung starten", wo: "Menü Vorbereitung › Übungen", ziel: "uebung", stich: "uebung szenario ueben training fiktiv drehbuch einlage starten pause zeitraffer",
+    text: "Eine Übung wählt ein Szenario und spielt es als eigene Lage. Jeder Lauf entwickelt sich anders: Orte, Zeitpunkte und Ereignisse wechseln, und das Programm reagiert auf das, was der Stab tut oder unterlässt. Alle Werte sind fiktiv und gekennzeichnet. Livedaten werden in der Übung nicht abgerufen.",
+    schritte: ["Szenario und Dauer wählen, starten.", "Meldungen, Karteneinträge und Anfragen der Übungsleitung kommen von selbst.", "Zeitraffer, Pause und „Nächste Einlage jetzt“ steuern das Tempo.", "„Übung beenden und auswerten“ zeigt, was erledigt wurde, was liegen blieb und wie schnell reagiert wurde."] },
+  { id: "assistent", titel: "Assistent fragen", wo: "Knopf „Assistent“ oben rechts", ziel: null, stich: "assistent chat frage fragen ki hilfe empfehlung",
+    text: "Der Assistent kennt die Bedienung des Programms, die eigenen Aufgaben, Hinweise und Vorschau, das Lagewissen, die externen Werte und die Datenbasis des Kreises. Er gibt Empfehlungen zur offenen Aufgabe. Mit eingerichteter KI vertieft er die Antwort.",
+    schritte: ["„Assistent“ öffnen, Frage eintippen, Enter.", "Bei geöffneter Aufgabe „Hinweise zu dieser Aufgabe“ wählen."] },
+  { id: "kommunikation", titel: "Warnungen und Pressetexte", wo: "Menü Stab › Warnung und Presse", ziel: "kommunikation", stich: "presse pressemitteilung warnung text durchsage social media freigabe kommunikation",
+    text: "Vorlagen für Pressemitteilung, soziale Medien, Durchsage und Bürgertelefon, gefüllt aus der Lage. Jeder Text ist Entwurf, bis die Leitung ihn freigibt.",
+    schritte: ["Textart wählen, Entwurf erzeugen, anpassen.", "Freigabe eintragen, dann veröffentlichen."] },
+  { id: "anforderungen", titel: "Anforderungen, Angebote, Kostensätze", wo: "Menü Stab › Anforderungen, Kosten", ziel: "anforderungen", stich: "anforderung angebot auftrag beauftragung kostenrechner kostensaetze geraet material",
+    text: "Anforderungen von Gerät und Material mit Status, Angeboten und Beauftragung. Der Kostenrechner und die Kostensätze stehen daneben; die Sätze gelten auch für die Aufgabenkosten.",
+    schritte: ["Anforderung anlegen, Status fortschreiben.", "Angebote erfassen, Auftrag mit Wert und Grundlage dokumentieren."] },
+  { id: "stabsbetrieb", titel: "Besetzung, Unterkünfte, Telefonbuch, Cockpit", wo: "Menü Stab › Stabsbetrieb", ziel: "stabsbetrieb", stich: "besetzung schicht uebergabe unterkunft belegung telefonbuch kontakt cockpit",
+    text: "Wer besetzt welche Funktion, Schichtübergabe, Belegung der Notunterkünfte, Telefonbuch der Lage und das Cockpit mit Kennzahlen.",
+    schritte: ["Funktion besetzen oder ablösen.", "Unterkunft öffnen und Belegung melden."] },
+  { id: "szenarien", titel: "Was-wäre-wenn", wo: "Menü Vorbereitung › Was-wäre-wenn", ziel: "szenarien", stich: "was waere wenn planspiel hochwasser hq100 abgeschnitten resilienz kennzahlen",
+    text: "Planspiele mit den Daten des Kreises: Hochwasser nach Gefahrenkarten, Sperrung, Stromausfall und mehr. Ergebnis sind abgeschnittene Wohnplätze, Fahrzeiten und betroffene Einrichtungen.",
+    schritte: ["Art und Gebiet wählen, berechnen.", "Ergebnis auf der Karte ansehen."] },
+  { id: "daten", titel: "Datenbasis", wo: "Menü Vorbereitung › Datenbasis", ziel: "daten", stich: "datenbasis einrichtungen laden aktualisieren luecken suchen",
+    text: "Die Datenbasis des Kreises mit Einrichtungen, Betrieben, Behörden, Versorgern und Lücken. Sie wird mit der Seite geladen und lässt sich durchsuchen.",
+    schritte: ["Kategorie wählen oder suchen.", "Lückenliste zeigt, was noch fehlt."] },
+  { id: "mehrplatz", titel: "Mehrere Arbeitsplätze", wo: "Menü System › Einstellungen", ziel: "einstellungen", stich: "mehrere plaetze stabsserver gemeinsam synchron abgleich netzwerk",
+    text: "Damit alle Einheiten dieselben Aufgaben, Hinweise und Karteneinträge sehen, läuft im Stabsraum der Stabsserver (werkzeuge/stabsserver.py). Ohne ihn speichert jeder Browser für sich; dann den Lagestand als Datei weitergeben.",
+    schritte: ["Stabsserver auf einem Rechner im Netz starten.", "Alle Plätze rufen die Seite über diesen Rechner auf."] },
+  { id: "livedaten", titel: "Übung und Ernstfall: fiktive Werte und Livedaten", wo: "Betriebsart oben in der Kopfzeile", ziel: null, stich: "livedaten echte daten ernstfall fiktiv unterschied betriebsart",
+    text: "Die Betriebsart entscheidet. In „Übung“ stehen überall das rote Band ÜBUNG und nur fiktive Werte; das Programm ruft keine amtlichen Daten ab. In Voralarm und Einsatz gelten nur amtliche Livedaten mit Abrufzeit. Übungslagen und echte Lagen sind getrennte Lagen.",
+    schritte: ["Betriebsart oben wählen oder eine Übung starten, die sie selbst setzt.", "Nach der Übung zurück auf Vorsorge stellen."] },
+];
+
+export function hilfeSuchen(frage, limit = 3) {
+  const w = norm(frage).split(/[^a-z0-9]+/).filter(x => x.length > 2);
+  const out = [];
+  for (const f of FUNKTIONEN_HILFE) {
+    const t = norm(`${f.titel} ${f.stich} ${f.text}`), kopf = norm(`${f.titel} ${f.stich}`);
+    let s = 0; for (const x of w) { if (kopf.includes(x)) s += 3; else if (t.includes(x)) s += 1; }
+    if (s >= 3) out.push({ f, s });
+  }
+  return out.sort((a, b) => b.s - a.s).slice(0, limit).map(x => x.f);
+}
+
+export function hilfeText() {
+  return FUNKTIONEN_HILFE.map(f => `${f.titel} (${f.wo}): ${f.text} Schritte: ${f.schritte.join(" ")}`).join("\n");
+}
