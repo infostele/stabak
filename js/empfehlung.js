@@ -8,7 +8,7 @@ import { naechsterSchritt } from "./aufgabe.js";
 import { fuerAufgabe, aktuell } from "./auswirkungen.js";
 
 const nahe = (ort, km, kats, filter = () => true, n = 5) => imUmkreis(ort.lat, ort.lon, km, kats).filter(filter).slice(0, n);
-const zeile = (r, zusatz = "") => ({ r, name: r.name, zusatz: zusatz || r.unterkategorie || r.ressourcenart || KATEGORIEN[r._kat]?.label || "", telefon: r.telefon_24h || r.telefon || "", ort: r.ortsgemeinde || r.ort || "", dist: r._dist, status: r.pruefstatus || "" });
+const zeile = (r, zusatz = "") => ({ r, name: r.name, zusatz: zusatz || r.unterkategorie || r.ressourcenart || KATEGORIEN[r._kat]?.label || "", telefon: r.telefon_24h || r.telefon || "", email: r.funktions_email || "", ort: r.ortsgemeinde || r.ort || "", dist: r._dist, status: r.pruefstatus || "" });
 const betrieb = (ort, re, km = 20, n = 5) => nahe(ort, km, ["BTR"], r => re.test(r.ressourcenart || "") || re.test(r.branche || ""), n).map(r => zeile(r, r.ressourcenart));
 
 const GERAET = {
@@ -77,5 +77,5 @@ export function empfehlungen(a) {
 }
 
 export function empfehlungText(a) {
-  return empfehlungen(a).map(e => `${e.titel}: ${e.text || ""}${e.zeilen?.length ? "\n" + e.zeilen.map(z => `  - ${z.name}${z.ort ? ", " + z.ort : ""}${z.dist != null ? " (" + z.dist.toFixed(1).replace(".", ",") + " km)" : ""}${z.telefon ? ", Tel. " + z.telefon : ""}${z.zusatz ? " · " + z.zusatz : ""}`).join("\n") : ""}`).join("\n");
+  return empfehlungen(a).map(e => `${e.titel}: ${e.text || ""}${e.zeilen?.length ? "\n" + e.zeilen.map(z => `  - ${z.name}${z.ort ? ", " + z.ort : ""}${z.dist != null ? " (" + z.dist.toFixed(1).replace(".", ",") + " km)" : ""}${z.telefon ? ", Tel. " + z.telefon : ""}${z.email ? ", E-Mail " + z.email : ""}${z.zusatz ? " · " + z.zusatz : ""}`).join("\n") : ""}`).join("\n");
 }

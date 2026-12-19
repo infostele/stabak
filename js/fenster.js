@@ -11,9 +11,9 @@ let zOben = 3000;
 const lies = k => { try { return JSON.parse(lsGet(k) || "null"); } catch { return null; } };
 const grenze = (v, min, max) => Math.max(min, Math.min(max, v));
 
-export function fenster({ id, titel, inhalt = null, breite = 620, hoehe = null, klasse = "", onClose = null, fuss = null }) {
+export function fenster({ id, titel, inhalt = null, breite = 620, hoehe = null, klasse = "", onClose = null, fuss = null, pdf = null }) {
   let f = offene.get(id);
-  if (f) { if (inhalt) f.setze(inhalt, fuss); if (titel) f.titel(titel); f.nachVorn(); if (f.el.classList.contains("zu")) f.klappen(false); return f; }
+  if (f) { if (inhalt) f.setze(inhalt, fuss); if (titel) f.titel(titel); if (pdf) f.pdf = pdf; f.nachVorn(); if (f.el.classList.contains("zu")) f.klappen(false); return f; }
   const g = lies("fenster." + id) || {};
   const vw = window.innerWidth, vh = window.innerHeight, n = offene.size;
   const b = grenze(g.b || breite, 320, vw - 16), ht = g.h || hoehe;
@@ -23,14 +23,15 @@ export function fenster({ id, titel, inhalt = null, breite = 620, hoehe = null, 
   const el = h("div", { class: "fenster " + klasse, "data-id": id, role: "dialog", "aria-label": titel || id });
   const merken = debounce(() => { if (el.classList.contains("max")) return; const r = el.getBoundingClientRect(); lsSet("fenster." + id, JSON.stringify({ x: Math.round(r.left), y: Math.round(r.top), b: Math.round(r.width), h: el.classList.contains("zu") ? (g.h || null) : Math.round(r.height), zu: el.classList.contains("zu") })); }, 200);
   const api = {
-    el, koerper, id,
+    el, koerper, id, pdf,
     titel: t => { titelEl.textContent = t; el.setAttribute("aria-label", t); },
-    setze: (kind, fu = null) => { koerper.innerHTML = ""; if (kind) koerper.append(kind); fussEl.innerHTML = ""; fussEl.hidden = !fu; if (fu) fussEl.append(fu); },
+    setze: (kind, fu = null) => { koerper.innerHTML = ""; if (kind) koerper.append(kind); fussEl.innerHTML = ""; fussEl.hidden = !fu; if (fu) fussEl.append(fu); requestAnimationFrame(() => api.einpassen?.()); },
     nachVorn: () => { el.style.zIndex = ++zOben; },
     klappen: zu => { el.classList.toggle("zu", zu ?? !el.classList.contains("zu")); merken(); },
     schliessen: () => { if (!offene.has(id)) return; offene.delete(id); beob.disconnect(); el.remove(); onClose?.(); },
   };
   const kopf = h("div", { class: "fenster-kopf", title: "Ziehen zum Verschieben, Doppelklick zum Maximieren" }, titelEl,
+    h("button", { class: "fk fk-pdf", title: "Inhalt dieses Fensters als PDF mit Wappen und Datum", onclick: async () => { const P = await import("./pdf.js"); const d = await api.pdf?.(); if (d) P.pdfErstellen(d); else P.pdfAusElement(koerper, titelEl.textContent.trim()); } }, "PDF"),
     h("button", { class: "fk", title: "Einklappen oder aufklappen", onclick: () => api.klappen() }, "▁"),
     h("button", { class: "fk", title: "Ganzer Bildschirm oder Fenster", onclick: () => { el.classList.toggle("max"); } }, "▢"),
     h("button", { class: "fk fk-zu", title: "Schließen", onclick: () => api.schliessen() }, "✕"));
@@ -38,7 +39,8 @@ export function fenster({ id, titel, inhalt = null, breite = 620, hoehe = null, 
   el.append(kopf, koerper, fussEl);
   el.style.width = b + "px"; if (ht) el.style.height = grenze(ht, 160, vh - 16) + "px";
   el.style.left = grenze(g.x ?? Math.max(8, vw - b - 28 - n * 26), 0, Math.max(0, vw - 120)) + "px";
-  el.style.top = grenze(g.y ?? 76 + n * 26, 0, Math.max(0, vh - 60)) + "px";
+  const unterKopf = Math.round(document.getElementById("leiste")?.getBoundingClientRect().bottom || 70) + 8;   // neue Fenster beginnen unter der Kopfleiste
+  el.style.top = grenze(g.y ?? unterKopf + n * 26, 0, Math.max(0, vh - 60)) + "px";
   if (g.zu) el.classList.add("zu");
   ziehbar(kopf, el, merken);
   el.addEventListener("pointerdown", () => api.nachVorn(), true);
@@ -46,6 +48,9 @@ export function fenster({ id, titel, inhalt = null, breite = 620, hoehe = null, 
   const beob = new ResizeObserver(merken); beob.observe(el);
   document.body.append(el);
   offene.set(id, api); api.setze(inhalt, fuss); api.nachVorn();
+  // Ein Fenster ragt nie unten aus dem Bildschirm: erst nach oben rücken, dann die Höhe begrenzen (der Inhalt rollt dann im Fenster)
+  const einpassen = () => { if (!offene.has(id) || el.classList.contains("max") || el.classList.contains("zu")) return; const r = el.getBoundingClientRect(), frei = window.innerHeight - 8; if (r.bottom <= frei) return; const oben = Math.max(8, frei - r.height); el.style.top = oben + "px"; if (r.height > frei - oben) el.style.height = (frei - oben) + "px"; };
+  api.einpassen = einpassen; einpassen(); requestAnimationFrame(einpassen);
   return api;
 }
 export const fensterOffen = id => offene.get(id) || null;
@@ -81,10 +86,35 @@ export function dialogeEinrichten() {
 
 // Tabellen: eigener Rollbereich (hoch/runter und links/rechts), Kopfzeile bleibt stehen
 export function tabellenEinrichten(wurzel = document.body) {
-  const huelle = () => { for (const t of wurzel.querySelectorAll("table.tbl:not(.rechner)")) { const p = t.parentElement; if (!p || p.classList.contains("tabellenbox") || p.classList.contains("chat-tabelle") || t.closest(".leaflet-container")) continue; const box = h("div", { class: "tabellenbox auto" }); t.replaceWith(box); box.append(t); } };
+  const huelle = () => { for (const t of wurzel.querySelectorAll("table.tbl:not(.rechner)")) { const p = t.parentElement; if (!p || p.classList.contains("tabellenbox") || p.classList.contains("chat-tabelle") || t.closest(".leaflet-container")) continue; const box = h("div", { class: "tabellenbox auto" }); t.replaceWith(box); box.append(t); }
+    // Spaltenzahl für die Mindestbreite: darüber brechen die Zellen um, darunter lässt sich die Tabelle schieben
+    for (const t of wurzel.querySelectorAll(".tabellenbox > table.tbl")) { const n = t.rows[0]?.cells.length || 4; if (t.style.getPropertyValue("--sp") !== String(n)) t.style.setProperty("--sp", n); } };
   const spaeter = debounce(huelle, 60);
   new MutationObserver(spaeter).observe(wurzel, { childList: true, subtree: true });
   huelle();
+}
+
+// Griff unten rechts an einem Kasten: Breite in Zwölfteln der umgebenden Fläche, Höhe des Inhalts in Pixeln.
+// Der Inhalt fließt beim Ziehen mit. Doppelklick setzt die Größe zurück.
+export function groesseGriff(el, koerper, { spanne, setze, zurueck = null, min = 3 }) {
+  const g = h("div", { class: "groesse-griff", title: "Ziehen: Breite und Höhe ändern. Doppelklick: Größe zurücksetzen." });
+  g.addEventListener("pointerdown", e => {
+    if (e.button !== 0) return; e.preventDefault(); e.stopPropagation();
+    const fl = el.parentElement, r = el.getBoundingClientRect(), kr = koerper.getBoundingClientRect(), stil = getComputedStyle(fl);
+    const luecke = parseFloat(stil.columnGap) || 0, spalte = (fl.clientWidth - parseFloat(stil.paddingLeft) - parseFloat(stil.paddingRight) + luecke) / 12;
+    const x0 = e.clientX, y0 = e.clientY; let sp = spanne(), ho = null;
+    g.setPointerCapture(e.pointerId); el.classList.add("groesse-aendern");
+    const zieh = ev => {
+      sp = grenze(Math.round((r.width + ev.clientX - x0 + luecke) / spalte), min, 12);
+      el.style.gridColumn = `span ${sp}`;
+      if (Math.abs(ev.clientY - y0) > 6) { ho = Math.max(60, Math.round(kr.height + ev.clientY - y0)); koerper.style.height = ho + "px"; }
+    };
+    const ende = () => { g.removeEventListener("pointermove", zieh); g.removeEventListener("pointerup", ende); g.removeEventListener("pointercancel", ende); el.classList.remove("groesse-aendern"); setze(sp, ho ?? (parseInt(koerper.style.height) || null)); };
+    g.addEventListener("pointermove", zieh); g.addEventListener("pointerup", ende); g.addEventListener("pointercancel", ende);
+  });
+  g.addEventListener("dblclick", () => zurueck?.());
+  el.append(g);
+  return g;
 }
 
 // Karten der Fachseiten auf- und zuklappen (Zustand je Überschrift gemerkt)
@@ -123,7 +153,7 @@ export function kacheln(id, panels) {
     const reihe = [...z.reihenfolge.filter(x => teile.has(x)), ...panels.map(p => p.id).filter(x => !z.reihenfolge.includes(x))];
     for (const pid of reihe) {
       const t = teile.get(pid), p = t.p;
-      t.el.hidden = !!z.aus[pid];
+      t.el.hidden = z.aus[pid] ?? !!p.aus;   // p.aus = in der Grundansicht dieser Einheit ausgeblendet
       t.el.style.gridColumn = `span ${z.breite[pid] || p.breite || 6}`;
       t.el.classList.toggle("zu", !!z.zu[pid]);
       t.koerper.style.height = z.hoehe[pid] ? z.hoehe[pid] + "px" : "";
@@ -149,7 +179,7 @@ export function kacheln(id, panels) {
     const klappKnopf = h("button", { class: "kk", title: "Auf- oder zuklappen", onclick: () => { const z = zustand(); z.zu[p.id] = !z.zu[p.id]; sichern(z); ordnen(); } }, "▾");
     const kopf = h("header", { class: "kachel2-kopf", draggable: "true", title: "Am Titel ziehen, um die Kachel an eine andere Stelle zu legen" },
       h("span", { class: "kz-griff" }, "⠿"), h("h3", {}, p.titel), zahl, h("span", { class: "wachsen" }),
-      h("button", { class: "kk", title: "Schmaler", onclick: () => breiter(p, -1) }, "⇤"), h("button", { class: "kk", title: "Breiter", onclick: () => breiter(p, 1) }, "⇥"),
+      h("button", { class: "kk", title: "Diesen Kasten als PDF mit Wappen und Datum", onclick: async () => { const P = await import("./pdf.js"); P.pdfAusElement(koerper, p.titel); } }, "PDF"),
       h("button", { class: "kk", title: "Als eigenes Fenster lösen (verschiebbar)", onclick: async () => { const f = h("div"); await p.render(f); const t = teile.get(p.id); t.fenster = fenster({ id: `kachel.${id}.${p.id}`, titel: p.titel, inhalt: f, breite: 560, hoehe: 520, onClose: () => { t.fenster = null; } }); } }, "⧉"),
       klappKnopf,
       h("button", { class: "kk", title: "Ausblenden (über „Ansicht anpassen“ wieder einblenden)", onclick: () => { const z = zustand(); z.aus[p.id] = true; sichern(z); ordnen(); } }, "✕"));
@@ -164,17 +194,19 @@ export function kacheln(id, panels) {
       reihe.splice(reihe.indexOf(p.id) + (e.offsetX > el.offsetWidth / 2 ? 1 : 0), 0, von); z.reihenfolge = reihe; sichern(z); ordnen();
     });
     new ResizeObserver(debounce(() => { if (el.hidden || el.classList.contains("zu") || !koerper.style.height) return; const z = zustand(); const px = Math.round(koerper.getBoundingClientRect().height); if (px > 40 && Math.abs((z.hoehe[p.id] || 0) - px) > 4) { z.hoehe[p.id] = px; sichern(z); } }, 300)).observe(koerper);
+    groesseGriff(el, koerper, { spanne: () => +(el.style.gridColumn.match(/span (\d+)/)?.[1] || p.breite || 6),
+      setze: (sp, ho) => { const z = zustand(); z.breite[p.id] = sp; if (ho) z.hoehe[p.id] = ho; sichern(z); },
+      zurueck: () => { const z = zustand(); delete z.breite[p.id]; delete z.hoehe[p.id]; sichern(z); ordnen(); } });
     teile.set(p.id, { p, el, koerper, zahl, klappKnopf, fenster: null });
   }
-  function breiter(p, d) { const z = zustand(), akt = z.breite[p.id] || p.breite || 6; z.breite[p.id] = BREITEN[grenze(BREITEN.indexOf(akt) + d, 0, BREITEN.length - 1)] ?? akt; sichern(z); ordnen(); }
 
   // Knopf „Ansicht anpassen“: Kacheln ein- und ausblenden, Standard wiederherstellen
   const anpassen = h("button", { class: "klein", title: "Kacheln ein- und ausblenden, Standardanordnung", onclick: ev => {
     document.querySelector(".kachel-menue")?.remove();
     const z = zustand();
     const menue = h("div", { class: "kachel-menue" }, h("b", {}, "Was soll der Arbeitsplatz zeigen?"),
-      ...panels.map(p => h("label", { class: "check" }, h("input", { type: "checkbox", checked: !z.aus[p.id], style: "width:auto", onchange: e => { const zz = zustand(); zz.aus[p.id] = !e.target.checked; sichern(zz); ordnen(); if (e.target.checked) fuellen(p.id); } }), " " + p.titel)),
-      h("div", { class: "muted" }, "Kacheln am Titel ziehen, um sie umzustellen. ⇤ ⇥ ändern die Breite, die untere Kante die Höhe, ⧉ löst die Kachel als Fenster."),
+      ...panels.map(p => h("label", { class: "check" }, h("input", { type: "checkbox", checked: !(z.aus[p.id] ?? !!p.aus), style: "width:auto", onchange: e => { const zz = zustand(); zz.aus[p.id] = !e.target.checked; sichern(zz); ordnen(); if (e.target.checked) fuellen(p.id); } }), " " + p.titel, p.fach ? h("span", { class: "muted" }, " · Fachkachel") : null)),
+      h("div", { class: "muted" }, "Kästen am Kopf ziehen, um sie umzustellen. Die Ecke unten rechts ändert Breite und Höhe, ⧉ löst den Kasten als Fenster, PDF erzeugt ein Dokument mit Wappen und Datum."),
       h("div", { class: "zeile" }, h("button", { class: "klein", onclick: () => { sichern({}); ordnen(); alle(); menue.remove(); } }, "Standard wiederherstellen"), h("button", { class: "klein primaer", onclick: () => menue.remove() }, "Fertig")));
     const r = ev.target.getBoundingClientRect(); menue.style.top = r.bottom + 6 + "px"; menue.style.right = Math.max(8, window.innerWidth - r.right) + "px";
     document.body.append(menue);

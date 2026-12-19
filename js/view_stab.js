@@ -4,7 +4,7 @@
 import { h, anhaengen, datumZeit, zeit, isoLokal, toast, download, toCSV, esc, alterText, eingabe, rueckfrage } from "./util.js";
 import { alle, speichern, einstellung } from "./store.js";
 import { aktiveLage, log } from "./lagebuch.js";
-import { FUNKTIONEN } from "./analyse.js";
+import { FUNKTIONEN, einheitVon } from "./analyse.js";
 import { DB, KATEGORIEN } from "./datenbasis.js";
 import { kachel } from "./view_teile.js";
 import * as lagebericht from "./lagebericht.js";
@@ -49,12 +49,17 @@ function dialogFormular(titel, felder, onSave) {
   document.body.append(d); d.showModal();
 }
 
+// Wer laut Schichtplan (Seite Stabspersonal) gerade Dienst hat
+const imDienst = schichten => schichten.filter(x => x.status !== "ausgefallen" && x.status !== "beendet" && new Date(x.von) <= Date.now() && new Date(x.bis) > Date.now());
+const funktionBesetzt = (f, dienst) => dienst.some(x => x.einheit === einheitVon(f)?.id);
+
 // ------------------------------------------------------------ Daten für Cockpit und Bericht
 async function sammeln(lage) {
   const id = lage.id;
-  const [aufg, logb, meld, anf, bes, kap, ext] = await Promise.all(["aufgabe", "logbuch", "meldung", "anforderung", "besetzung", "kapazitaet", "lagedaten"].map(t => alle(t, id)));
+  const [aufg, logb, meld, anf, bes, kap, ext, schichten] = await Promise.all(["aufgabe", "logbuch", "meldung", "anforderung", "besetzung", "kapazitaet", "lagedaten", "schicht"].map(t => alle(t, id)));
   const jetzt = Date.now();
   return {
+    dienst: imDienst(schichten),
     lage, aufg, logb: logb.sort((a, b) => b.zeit.localeCompare(a.zeit)), meld: meld.sort((a, b) => b.zeit.localeCompare(a.zeit)),
     anf: anf.sort((a, b) => a.nr - b.nr), bes: bes.filter(b => !b.ende), kap, ext: ext.sort((a, b) => b.zeit.localeCompare(a.zeit))[0] || null,
     offen: aufg.filter(offenA), ueber: aufg.filter(a => offenA(a) && a.frist && new Date(a.frist) < jetzt),
@@ -65,7 +70,8 @@ async function sammeln(lage) {
 async function cockpit(lage) {
   const d = await sammeln(lage);
   const plaetze = d.kap.filter(k => k.status !== "geschlossen").reduce((t, k) => t + (+k.plaetze || 0), 0), belegt = d.kap.reduce((t, k) => t + (+k.belegt || 0), 0);
-  const besetzt = new Set(d.bes.map(b => b.funktion)), fehlend = KERN.filter(f => !besetzt.has(f));
+  const besetzt = new Set(d.bes.map(b => b.funktion)), fehlend = KERN.filter(f => !besetzt.has(f) && !funktionBesetzt(f, d.dienst));
+  const personen = new Set([...d.bes.map(b => b.name), ...d.dienst.map(x => x.name)].filter(Boolean)).size;
   const bespr = lage.naechsteBesprechung ? new Date(lage.naechsteBesprechung) : null;
   const minBis = bespr ? Math.round((bespr - Date.now()) / 60000) : null;
   const besprIn = h("input", { type: "datetime-local", value: bespr ? isoLokal(bespr) : "", style: "width:auto" });
@@ -80,7 +86,7 @@ async function cockpit(lage) {
         kachel(d.meld.filter(m => m.verlaesslichkeit !== "bestätigt").length, "Meldungen nicht bestätigt", ""),
         kachel(d.anf.filter(a => ANF_OFFEN(a.status)).length, "Anforderungen offen", d.anf.some(a => a.status === "Angefragt" && Date.now() - new Date(a.verlauf?.at(-1)?.zeit || a.erstellt) > 3600e3) ? "gelb" : ""),
         kachel(d.kap.length ? `${belegt} / ${plaetze}` : "–", "Unterkunftsplätze belegt / verfügbar", plaetze && belegt / plaetze > .8 ? "gelb" : ""),
-        kachel(d.bes.length, "Personen im Stab angemeldet", fehlend.length ? "gelb" : ""),
+        kachel(personen, "Personen im Dienst (Anmeldung oder Schichtplan)", fehlend.length ? "gelb" : ""),
         kachel(minBis == null ? "–" : (minBis >= 0 ? `in ${minBis} min` : "fällig"), "nächste Lagebesprechung", minBis != null && minBis <= 10 ? "gelb" : "")),
       fehlend.length ? h("div", { class: "warnung", style: "margin-top:8px" }, "Nicht besetzt: " + fehlend.join(", ")) : null,
       h("div", { class: "zeile", style: "margin-top:8px" }, h("span", {}, "Nächste Lagebesprechung:"), besprIn,
@@ -146,14 +152,18 @@ function anfBearbeiten(lage, a) {
 
 // ------------------------------------------------------------ Stabsbesetzung und Schichtübergabe
 async function besetzung(lage) {
-  const alleB = await alle("besetzung", lage.id), aktiv = alleB.filter(b => !b.ende);
+  const alleB = await alle("besetzung", lage.id), aktiv = alleB.filter(b => !b.ende), dienst = imDienst(await alle("schicht", lage.id));
   const besetzt = new Set(aktiv.map(b => b.funktion));
+  const lautPlan = f => dienst.filter(x => x.einheit === einheitVon(f)?.id).map(x => x.name).filter(Boolean);
   anhaengen(box, karte(h("div", { class: "zeile" }, h("h2", { class: "wachsen", style: "margin:0" }, "Stabsbesetzung"), h("button", { class: "primaer", onclick: () => anmelden(lage) }, "+ Person anmelden")),
       h("div", { class: "muted" }, "Wer ist im Stab, in welcher Funktion, wie erreichbar, seit wann. Bei Ablösung zuerst die Schichtübergabe erzeugen, dann abmelden."),
       h("table", { class: "tbl", style: "margin-top:8px" }, h("tr", {}, ...["Funktion", "Name", "Erreichbarkeit", "seit", "Vertretung", ""].map(x => h("th", {}, x))),
         ...FUNKTIONEN.filter(f => besetzt.has(f) || KERN.includes(f)).flatMap(f => { const p = aktiv.filter(b => b.funktion === f); return p.length ? p.map(b => h("tr", {}, h("td", {}, f), h("td", {}, b.name), h("td", {}, b.erreichbarkeit || ""), h("td", {}, `${datumZeit(b.beginn)} (${alterText(b.beginn)})`), h("td", {}, b.vertretung || ""),
           h("td", {}, h("button", { class: "klein", onclick: () => uebergabe(lage, b.funktion) }, "Schichtübergabe"), " ", h("button", { class: "klein", onclick: async () => { b.ende = new Date().toISOString(); await speichern(b); await log(`Abgemeldet: ${b.name} (${b.funktion})`, { art: "Stabsbesetzung", bezug: b.id }); } }, "Abmelden")))) :
-          [h("tr", { style: "background:var(--gelbbg)" }, h("td", {}, f), h("td", { colspan: 5 }, "nicht besetzt"))]; }))),
+          lautPlan(f).length ? [h("tr", {}, h("td", {}, f), h("td", { class: "pers" }, lautPlan(f).join(", ")), h("td", { colspan: 4, class: "muted" }, "laut Schichtplan im Dienst, hier noch nicht angemeldet"))] :
+          [h("tr", { style: "background:var(--gelbbg)" }, h("td", {}, f), h("td", { colspan: 5 }, "nicht besetzt"))]; })),
+      h("div", { class: "zeile", style: "margin-top:8px" }, h("span", { class: "muted" }, dienst.length ? `Laut Schichtplan jetzt im Dienst: ${dienst.length} ${dienst.length === 1 ? "Person" : "Personen"}.` : "Für diese Lage ist noch kein Schichtplan geführt."),
+        h("button", { class: "klein", onclick: () => window.stabsportal.zeige("personal", { teil: "plan" }) }, "Schichtplan öffnen"), h("button", { class: "klein", onclick: () => window.stabsportal.zeige("personal") }, "Stabspersonal öffnen"))),
     karte(h("h3", { style: "margin-top:0" }, "Verlauf der Besetzung"), h("div", { style: "font-size:16px" }, ...alleB.sort((a, b) => b.beginn.localeCompare(a.beginn)).map(b => h("div", {}, `${datumZeit(b.beginn)} – ${b.ende ? datumZeit(b.ende) : "jetzt"}: ${b.name}, ${b.funktion}`)))));
 }
 
@@ -215,10 +225,10 @@ let tbFilter = { text: "", art: "" };
 async function telefon(lage) {
   const eigene = await alle("kontakt");
   const ausDb = [["AMT", "Verbandsgemeinde/Gemeinde"], ["BEH", "Behörde"], ["VER", "Versorger"], ["HIO", "Hilfsorganisation/THW"], ["FW", "Feuerwehr"], ["POL", "Polizei"], ["MED", "Medien"], ["NAB", "Nachbarkreis"], ["KRH", "Behörde"], ["NOT", "Sonstige"]]
-    .flatMap(([k, art]) => (DB.kat[k] || []).filter(r => r.telefon || r.telefon_24h || r.stoerungsnummer_24h).map(r => ({ name: r.name, organisation: r.traeger_betreiber || r.unterkategorie || KATEGORIEN[k]?.label || k, art, telefon: r.telefon_24h || r.stoerungsnummer_24h || r.telefon, email: r.funktions_email || "", ort: r.ortsgemeinde || r.ort || "", quelle: "Datenbasis " + (r.pruefstatus || "") })));
+    .flatMap(([k, art]) => (DB.kat[k] || []).filter(r => r.telefon || r.telefon_24h || r.stoerungsnummer_24h || r.funktions_email).map(r => ({ name: r.name, organisation: r.traeger_betreiber || r.unterkategorie || KATEGORIEN[k]?.label || k, art, telefon: r.telefon_24h || r.stoerungsnummer_24h || r.telefon, email: r.funktions_email || "", ort: r.ortsgemeinde || r.ort || "", quelle: "Datenbasis " + (r.pruefstatus || "") })));
   const liste = [...eigene.map(k => ({ ...k, quelle: "eigener Eintrag" })), ...ausDb];
   const q = tbFilter.text.toLowerCase();
-  const tr = liste.filter(k => (!tbFilter.art || k.art === tbFilter.art) && (!q || `${k.name} ${k.organisation} ${k.ort} ${k.telefon}`.toLowerCase().includes(q)));
+  const tr = liste.filter(k => (!tbFilter.art || k.art === tbFilter.art) && (!q || `${k.name} ${k.organisation} ${k.ort} ${k.telefon} ${k.email}`.toLowerCase().includes(q)));
   const suche = h("input", { class: "wachsen", placeholder: "Suchen: Name, Organisation, Ort …", value: tbFilter.text, oninput: e => { tbFilter.text = e.target.value; clearTimeout(window._tbT); window._tbT = setTimeout(neu, 300); } });
   const art = sel(["", ...KONTAKT_ART], tbFilter.art, { "": "alle Arten" }); art.onchange = () => { tbFilter.art = art.value; neu(); };
   anhaengen(box, karte(h("div", { class: "zeile" }, h("h2", { class: "wachsen", style: "margin:0" }, "Telefonbuch"), h("button", { class: "primaer", onclick: () => kontaktNeu() }, "+ Eigener Kontakt"),
@@ -226,7 +236,7 @@ async function telefon(lage) {
     h("div", { class: "muted" }, "Eigene Kontakte bleiben im Stab (Browser oder Stabsserver) und werden nie veröffentlicht. Einträge aus der Datenbasis mit Prüfstatus."),
     h("div", { class: "zeile", style: "margin-top:6px" }, suche, art),
     h("table", { class: "tbl", style: "margin-top:8px" }, h("tr", {}, ...["Name", "Organisation", "Art", "Telefon", "E-Mail", "Ort", "Quelle"].map(x => h("th", {}, x))),
-      ...tr.slice(0, 300).map(k => h("tr", {}, h("td", {}, k.name), h("td", {}, k.organisation || ""), h("td", {}, k.art), h("td", {}, h("a", { href: "tel:" + (k.telefon || "").replace(/[^\d+]/g, "") }, k.telefon || "")), h("td", {}, k.email || ""), h("td", {}, k.ort || ""), h("td", { class: "muted" }, k.quelle)))),
+      ...tr.slice(0, 300).map(k => h("tr", {}, h("td", {}, k.name), h("td", {}, k.organisation || ""), h("td", {}, k.art), h("td", {}, h("a", { href: "tel:" + (k.telefon || "").replace(/[^\d+]/g, "") }, k.telefon || "")), h("td", {}, k.email ? h("a", { href: "mailto:" + k.email }, k.email) : ""), h("td", {}, k.ort || ""), h("td", { class: "muted" }, k.quelle)))),
     tr.length > 300 ? h("div", { class: "muted" }, `${tr.length - 300} weitere, bitte Suche eingrenzen.`) : null));
 }
 function kontaktNeu() {

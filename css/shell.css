@@ -145,7 +145,6 @@ dialog.dlg { max-height: 94vh; overflow: auto; }
 .kachel-leer { padding: 14px 6px; text-align: center; }
 .kachel-menue { position: fixed; z-index: 3600; background: #fff; border-radius: 10px; box-shadow: 0 12px 40px rgba(0,0,0,.28), 0 0 0 1px rgba(0,27,40,.15); padding: 14px 16px; width: 380px; max-width: 94vw; display: flex; flex-direction: column; gap: 4px; }
 .kachel-menue label.check { margin: 2px 0; color: var(--text); font-size: 17px; }
-@media (max-width: 1500px) { .kachel2[style*="span 4"], .kachel2[style*="span 3"] { grid-column: span 6 !important; } }
 @media (max-width: 1050px) { .kachel2 { grid-column: span 12 !important; } }
 
 /* ---------- Mein Arbeitsplatz ---------- */

@@ -216,7 +216,7 @@ export async function berechnen(lageId = aktiveLageId()) {
   // 10. Neue Meldungen aus Gemeinden, in denen eigene Aufgaben liegen (letzte 60 Minuten)
   const agsJe = new Map();
   for (const a of offene) { const z = ortVon(a); const g = a.ort?.ags || (z && DB.geladen ? gemeindeVonPunkt(z.lat, z.lon)?.ags : null); if (g) (agsJe.get(g) || agsJe.set(g, []).get(g)).push(a); }
-  for (const m of meldungen) if (alterMin(m.zeit) < 60) for (const g of m.ags || []) for (const a of agsJe.get(g) || []) if ((m.zeit || "") > (beginn(a) || ""))
+  for (const m of meldungen) if (alterMin(m.zeit) < 60) for (const g of [].concat(m.ags || [])) for (const a of agsJe.get(g) || []) if ((m.zeit || "") > (beginn(a) || ""))
     H_({ art: "meldung", stufe: 1, einheiten: [einheitDer(a)], aufgabeId: a.id, schluessel: m.id, zeit: m.zeit, titel: `${nr(a)}: neue Meldung aus derselben Gemeinde`, text: `${uhr(m.zeit)} [${m.verlaesslichkeit || "unbestätigt"}] ${String(m.inhalt || "").replace(/\s+/g, " ").slice(0, 260)}` });
 
   // 11. Externe Werte (im Ernstfall amtlicher Abruf, in der Übung fiktive Werte)

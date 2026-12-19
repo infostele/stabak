@@ -1,0 +1,226 @@
+/* Einheitliches Layout (Stand 19.12.2026). Wird nach app.css und shell.css geladen.
+   1. Infokästen mit einheitlichem Kopf, 2. sauberer Zeilenumbruch, 3. Kopfleiste in einer Zeile,
+   4. Tabellen, die sich der Kastenbreite anpassen, 5. Ablaufbaum, 6. Dokumentvorschau. */
+
+/* ---------- 1. Infokästen ---------- */
+.kasten-flaeche { display: grid !important; grid-template-columns: repeat(12, minmax(0, 1fr)) !important; gap: 14px; align-items: start; }
+.kasten-flaeche > * { grid-column: 1 / -1; min-width: 0; margin-top: 0; margin-bottom: 0; }
+.karte.kasten { padding: 0; margin: 0; position: relative; display: flex; flex-direction: column; min-width: 0; border: 1px solid var(--line); border-radius: 10px; }
+.kasten.kasten-aus { display: none !important; }
+.kasten-kopf, .kachel2-kopf { display: flex; align-items: center; gap: 4px; padding: 7px 6px 7px 10px; background: #f7f8f9; border-bottom: 3px solid var(--ci-gelb); border-radius: 10px 10px 0 0; cursor: grab; min-height: 46px; }
+.kasten-kopf:active, .kachel2-kopf:active { cursor: grabbing; }
+.kasten-kopf .wachsen { flex: 1 1 4px; }
+.kasten-kopf .kasten-titel, .kachel2-kopf h3 { margin: 0; font-size: 19px; line-height: 1.25; color: var(--ci-blau); flex: 0 1 auto; min-width: 0; white-space: normal; overflow: visible; text-wrap: balance; }
+.kasten.zu > .kasten-kopf { border-bottom-color: transparent; border-radius: 10px; }
+.kasten.zu > .kasten-inhalt, .kasten.zu > .groesse-griff, .kachel2.zu > .groesse-griff { display: none; }
+.kasten-inhalt { padding: 14px 16px 18px; overflow: auto; min-height: 0; overscroll-behavior: contain; }
+.kasten-inhalt > :first-child { margin-top: 0; }
+.kasten-inhalt > :last-child { margin-bottom: 0; }
+.kasten-platz { padding: 14px 16px; }
+.kasten.zieht, .kachel2.zieht { opacity: .45; }
+.kasten.ziel { outline: 3px dashed var(--ci-gelb); outline-offset: 2px; }
+.kk { font-size: 15px; font-weight: 600; white-space: nowrap; flex: 0 0 auto; }
+.kachel2 { position: relative; }
+.kachel2-inhalt { resize: none; }
+.groesse-griff { position: absolute; right: 0; bottom: 0; width: 22px; height: 22px; cursor: nwse-resize; z-index: 3; border-radius: 0 0 10px 0; touch-action: none;
+  background: linear-gradient(135deg, transparent 0 52%, #9aa6ae 52% 58%, transparent 58% 68%, #9aa6ae 68% 74%, transparent 74% 84%, #9aa6ae 84% 90%, transparent 90%); opacity: .7; }
+.groesse-griff:hover { opacity: 1; background-color: #fff6d6; }
+.groesse-aendern { outline: 2px solid var(--ci-gelb); user-select: none; }
+.seite-im-fenster .kasten, .fenster-inhalt .kasten { grid-column: 1 / -1 !important; }
+@media (max-width: 1050px) { .kasten-flaeche > .kasten { grid-column: 1 / -1 !important; } }
+
+/* Unterabschnitte in einem Kasten: Überschrift klar vom Inhalt getrennt */
+.kasten-inhalt h3, .kachel2-inhalt h3, .fenster-inhalt h3 { font-size: 18px; margin: 18px 0 8px; padding-bottom: 4px; border-bottom: 1px solid var(--line); }
+.kasten-inhalt h4, .kachel2-inhalt h4, .fenster-inhalt h4 { font-size: 16.5px; margin: 14px 0 6px; color: #33434c; text-transform: none; }
+.kasten-inhalt .klapp, .fenster-inhalt .klapp { box-shadow: none; border: 1px solid var(--line); border-radius: 8px; margin: 10px 0; }
+.klapp > summary { background: #f7f8f9; border-radius: 8px; cursor: pointer; }
+.klapp[open] > summary { border-bottom: 2px solid var(--ci-gelb); border-radius: 8px 8px 0 0; }
+.werkzeugzeile { padding-bottom: 10px; border-bottom: 1px solid var(--line); }
+.werkzeugzeile h2 { font-size: 23px; }
+
+/* ---------- 2. Zeilenumbruch: an Wortgrenzen, mit Silbentrennung, nie mitten im Wort ohne Trennstrich ---------- */
+body { overflow-wrap: break-word; hyphens: auto; -webkit-hyphens: auto; }
+h1, h2, h3, h4, summary, .kasten-titel, .tk2-titel { text-wrap: balance; }
+p, li, td, dd, .muted, .hw-text, .anf-text, .w-text, .hinweis, .warnung { text-wrap: pretty; }
+button, select, input, textarea, th, .badge, .mp, .kw, .kn, code, pre, .erst { hyphens: manual; -webkit-hyphens: manual; }
+.zeile > *, .werkzeugzeile > * { max-width: 100%; min-width: 0; }
+.zeile > h2, .zeile > h3, .zeile > h4 { flex: 1 1 14em; }
+.zeile > .muted { flex: 0 1 auto; }
+button { white-space: normal; text-align: center; line-height: 1.25; }
+.kennzahl .kn, .kn { hyphens: auto; -webkit-hyphens: auto; }
+.spalte2 h3, .spalte2-kopf b { hyphens: auto; }
+img, svg, canvas, video { max-width: 100%; }
+
+/* ---------- 3. Kopfleiste immer in einer Zeile ---------- */
+.leiste { flex-wrap: nowrap; gap: 10px; }
+.leiste > * { flex: 0 1 auto; min-width: 0; }
+.leiste .wappen { height: 48px; flex: 0 0 auto; }
+.leiste .titel, .leiste .uhr, .leiste .lk { flex: 0 0 auto; }
+.leiste .lfeld { min-width: 90px; }
+.leiste .lfeld select { max-width: 100%; width: 100%; text-overflow: ellipsis; }
+.leiste .kopfskala { margin-left: 10px; }
+@media (max-width: 1700px) { .leiste .uhr { font-size: 19px; } .leiste .titel { font-size: 22px; } }
+@media (max-width: 1500px) { .leiste .kopfskala { display: none; } }
+@media (max-width: 1280px) { .lk span.lk-text { display: none; } .leiste .uhr { font-size: 17px; } }
+@media (max-height: 820px) { .leiste { min-height: 56px; padding-top: 3px; padding-bottom: 3px; } .leiste .wappen { height: 42px; } .seitenkopf { padding: 6px 0 5px; } }
+.seitenkopf button { white-space: nowrap; }
+
+/* ---------- 4. Tabellen: Zellen brechen um wie in einer Textverarbeitung; erst unter der Mindestbreite wird geschoben ---------- */
+.tabellenbox > table.tbl { width: 100%; min-width: calc(var(--sp, 4) * 7.5em); }
+.tabellenbox .tbl td { max-width: none; min-width: 5.5em; hyphens: auto; }
+.tabellenbox .tbl th { white-space: normal; hyphens: manual; vertical-align: bottom; }
+.tbl td a[href^="mailto:"], .tbl td a[href^="tel:"], a.kontakt { white-space: nowrap; }
+.tabellenbox { resize: vertical; }
+table.kv { width: 100%; border-collapse: collapse; }
+table.kv td { padding: 5px 6px; border-bottom: 1px solid #ecebea; vertical-align: top; }
+table.kv td:first-child { color: var(--muted); width: 34%; min-width: 8em; font-size: 16px; hyphens: auto; }
+
+/* ---------- 5. Ablaufplan als Baum ---------- */
+.baum, .baum ul { list-style: none; margin: 0; padding: 0; }
+.baum ul { margin-left: 15px; padding-left: 16px; border-left: 2px solid #d9dee2; }
+.baum li { margin: 0; padding: 0; position: relative; }
+.baum ul > li::before { content: ""; position: absolute; left: -16px; top: 21px; width: 12px; border-top: 2px solid #d9dee2; }
+.baum-zeile { display: flex; align-items: flex-start; gap: 8px; padding: 7px 8px; border-radius: 7px; }
+.baum-zeile:hover { background: #f5f7f8; }
+.baum-zeile.aktuell { background: #fff8dc; box-shadow: inset 4px 0 0 var(--ci-gelb); }
+.baum-auf { flex: 0 0 26px; width: 26px; height: 26px; padding: 0; border: 1px solid var(--line); border-radius: 5px; background: #fff; font-size: 13px; line-height: 1; color: #33434c; margin-top: 1px; }
+.baum-auf[disabled] { visibility: hidden; }
+.baum-marke { flex: 0 0 24px; width: 24px; height: 24px; border-radius: 50%; border: 2px solid #b7c0c6; background: #fff; display: inline-flex; align-items: center; justify-content: center; font-size: 14px; font-weight: 700; color: #fff; margin-top: 2px; }
+.baum-marke.fertig { background: var(--gruen); border-color: var(--gruen); }
+.baum-marke.laeuft { background: var(--ci-gelb); border-color: #d9a900; color: var(--ci-blau); }
+.baum-marke.phase { border-radius: 5px; background: var(--ci-blau); border-color: var(--ci-blau); font-size: 13px; }
+.baum-text { flex: 1 1 auto; min-width: 0; }
+.baum-text b { display: block; line-height: 1.3; }
+.baum-text .muted { font-size: 15px; display: block; }
+.baum-zeile.fertig .baum-text b { color: var(--gruen); }
+.baum-knoepfe { flex: 0 0 auto; display: flex; gap: 5px; flex-wrap: wrap; justify-content: flex-end; }
+.baum-knoepfe button { padding: 3px 9px; font-size: 15px; }
+.baum-blatt { padding: 3px 8px 3px 8px; display: flex; gap: 8px; align-items: flex-start; font-size: 16.5px; }
+.baum-blatt input[type=checkbox] { margin-top: 3px; flex: 0 0 auto; }
+.baum-blatt.info { color: #33434c; }
+.baum li.zu > ul { display: none; }
+.baum-leiste { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin: 0 0 8px; }
+.baum-leiste button { padding: 3px 9px; font-size: 15px; }
+
+/* ---------- 6. Dokumentvorschau (vor dem PDF) und Kontaktzeilen ---------- */
+.dok-kopf { display: flex; gap: 14px; align-items: center; border-bottom: 3px solid var(--ci-gelb); padding-bottom: 10px; margin-bottom: 12px; }
+.dok-kopf img { height: 64px; width: auto; }
+.dok-kopf .dok-titel { font-family: "Leelawadee UI", Leelawadee, "Segoe UI", Arial, sans-serif; font-size: 22px; font-weight: 700; color: var(--ci-blau); line-height: 1.2; }
+.dok-vorschau h3 { border-bottom: 1px solid var(--line); padding-bottom: 4px; }
+.kontaktzeile { display: flex; flex-wrap: wrap; gap: 2px 14px; font-size: 16px; }
+.kontaktzeile a { white-space: nowrap; }
+.einheit-kopf { display: flex; align-items: center; gap: 10px; padding: 8px 12px; border-radius: 8px; background: #f7f8f9; border-left: 6px solid var(--ef, var(--ci-blau)); margin: 12px 0 6px; font-weight: 700; }
+.plan-raster { display: grid; gap: 0; overflow: auto; border: 1px solid var(--line); border-radius: 8px; background: #fff; }
+.plan-zelle { border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); padding: 5px 7px; min-width: 150px; min-height: 44px; font-size: 15.5px; }
+.plan-zelle.kopf { background: #ececeb; font-weight: 700; position: sticky; top: 0; z-index: 2; }
+.plan-zelle.zeile { background: #f7f8f9; font-weight: 700; position: sticky; left: 0; z-index: 1; min-width: 190px; }
+.plan-zelle.leer { background: #fdecea; }
+.plan-person { display: flex; gap: 4px; align-items: center; background: #e9f1f5; border-radius: 5px; padding: 1px 4px 1px 7px; margin: 2px 0; }
+.plan-person.warn { background: #fff0c2; }
+.plan-person button { border: 0; background: none; padding: 0 4px; color: #6b7780; }
+.plan-zelle select { font-size: 14.5px; padding: 2px 4px; width: 100%; margin-top: 2px; }
+.chip-zeile { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
+.chip-zeile button { border-radius: 16px; padding: 3px 12px; font-size: 15px; background: #fff; }
+.chip-zeile button.an { background: var(--ci-blau); color: #fff; border-color: var(--ci-blau); }
+@media print { .kasten-kopf .kk, .groesse-griff { display: none !important; } .kasten.kasten-aus { display: none !important; } .kasten-inhalt { height: auto !important; overflow: visible !important; } }
+
+/* Seitenkopf: Pfad bleibt in einer Zeile, die Beschreibung weicht aus */
+.seitenkopf .pfad { white-space: nowrap; hyphens: none; flex: 0 0 auto; }
+.seitenkopf .tipp { min-width: 0; }
+@media (max-width: 1100px) { .seitenkopf .tipp { display: none; } .seitenkopf .pfad { flex: 1 1 auto; } }
+
+/* PDF-Knopf im Kopf einer Einheitenspalte */
+.spalte2-kopf { position: relative; }
+.spalte2-kopf .sk-pdf { float: right; margin: 0 0 4px 8px; padding: 1px 8px; font-size: 13.5px; background: rgba(255,255,255,.85); }
+
+/* Aufgabenzeilen: nichts wird abgeschnitten oder überdeckt, bei wenig Platz rückt der Knopf in die nächste Zeile */
+.tu-zeile { flex-wrap: wrap; }
+.tu-haupt { flex: 1 1 250px; }
+.tu-aktion { margin-left: auto; max-width: 100%; }
+.tu-aktion button { white-space: normal; text-align: left; }
+.tu-unter > * { min-width: 0; max-width: 100%; }
+.schrittleiste { flex-wrap: wrap; max-width: 100%; row-gap: 2px; }
+.sl-text { white-space: normal; }
+.tk2-fuss, .tk2-kopf { flex-wrap: wrap; }
+.ap-kopf .ap-zweck { flex: 0 1 300px; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 15px; }
+@media (max-width: 1500px) { .ap-kopf .ap-zweck { display: none; } }
+.kachel-leer { padding: 6px 2px; }
+.lw-zeile { display: flex; gap: 8px; align-items: baseline; padding: 4px 0; border-bottom: 1px solid #eef0f1; }
+.lw-zeile > span:last-child { flex: 1 1 auto; min-width: 0; }
+.lw-zeile .badge { flex: 0 0 auto; }
+.kennzahlen { display: grid; grid-template-columns: repeat(auto-fit, minmax(118px, 1fr)); gap: 8px; margin-bottom: 10px; }
+.kennzahl { border: 1px solid var(--line); border-top: 3px solid var(--ci-gelb); border-radius: 7px; padding: 6px 9px; background: #fff; min-width: 0; }
+.kennzahl .kw { font-size: 22px; font-weight: 700; color: var(--ci-blau); line-height: 1.15; overflow-wrap: anywhere; }
+.kennzahl .kn { font-size: 14px; color: var(--muted); line-height: 1.25; hyphens: auto; }
+.kennzahl.rot { border-top-color: var(--ci-rot); background: #fdecea; } .kennzahl.rot .kw { color: #b00014; }
+.kennzahl.gelb { background: #fff8dc; } .kennzahl.gruen { border-top-color: var(--ci-gruen); }
+
+/* ---------- Einsatzpläne (Musterszenarien) ---------- */
+.ep-wahl { display: grid; grid-template-columns: minmax(300px, 420px) minmax(0, 1fr); gap: 18px; align-items: start; }
+.ep-baum { max-height: 470px; overflow: auto; border: 1px solid var(--line); border-radius: 8px; padding: 6px; background: #fff; }
+.ep-eintrag { display: block; width: 100%; text-align: left; border: 0; background: none; padding: 6px 9px; border-radius: 6px; font-size: 16.5px; line-height: 1.3; white-space: normal; }
+.ep-eintrag:hover { background: #f1f4f6; }
+.ep-eintrag.aktiv { background: var(--ci-blau); color: #fff; }
+.ep-eintrag.aktiv .muted { color: #d6dde2; }
+.ep-titel { font-family: var(--kopf-schrift, inherit); font-size: 22px; font-weight: 700; color: var(--ci-blau); line-height: 1.25; margin: 0 0 10px; padding-bottom: 8px; border-bottom: 3px solid var(--ci-gelb); }
+.ep-felder { display: flex; flex-wrap: wrap; gap: 12px 18px; margin-bottom: 12px; }
+.ep-felder label { display: flex; flex-direction: column; gap: 3px; font-size: 15px; color: #47565f; margin: 0; }
+.ep-felder select, .ep-felder input { font-size: 17px; }
+@media (max-width: 1000px) { .ep-wahl { grid-template-columns: 1fr; } .ep-baum { max-height: 320px; } }
+
+/* ---------- Stabspersonal (Mitglieder, Schichtplan) ---------- */
+.badge.st-ok { background: #e3f1d9; color: #2a5a12; }
+.badge.st-warn { background: #fff0c2; color: #6b4a00; }
+.badge.st-rot { background: #fde0de; color: #9a0f1b; }
+button.link { border: 0; background: none; padding: 0; color: var(--ci-blau); text-decoration: underline; text-underline-offset: 3px; font-size: inherit; white-space: normal; }
+button.link:hover { color: var(--ci-rot); background: none; }
+.sp-maske { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 2px 18px; align-items: end; }
+.sp-maske > .breit { grid-column: 1 / -1; }
+.sp-maske input:not([type=checkbox]), .sp-maske select, .sp-maske textarea { width: 100%; }
+.sp-maske label.check { align-self: center; margin-top: 14px; }
+.sp-maske .sp-weitere { gap: 4px 18px; }
+.sp-maske .sp-weitere label.check { margin: 0; white-space: nowrap; }
+/* Ankreuzfelder überall gleich groß und nie in die Breite gezogen */
+input[type=checkbox], input[type=radio] { width: 18px !important; height: 18px !important; flex: 0 0 auto; padding: 0; margin: 0; accent-color: var(--ci-blau); }
+label.check { hyphens: manual; -webkit-hyphens: manual; }
+.sp-einst { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 4px 16px; margin: 6px 0 12px; align-items: end; }
+.sp-einst input, .sp-einst select { width: 100%; }
+.plan-raster { max-height: 72vh; resize: vertical; overscroll-behavior: contain; }
+.plan-zelle.kopf.zeile { z-index: 3; left: 0; }
+.plan-zelle.kopf.jetzt { background: #fff3b8; box-shadow: inset 0 -4px 0 var(--ci-gelb); }
+.plan-zelle.kopf .muted { font-weight: 400; font-size: 14.5px; }
+.plan-leer { color: #9a0f1b; font-size: 14.5px; font-weight: 600; }
+.plan-person .plan-name { flex: 1 1 auto; text-align: left; color: var(--text); font-weight: 600; font-size: 15.5px; white-space: normal; padding: 1px 0; }
+.plan-person .plan-name:hover { text-decoration: underline; }
+.plan-person.dienst { background: #e3f1d9; }
+
+/* ---------- Assistent: Teilfragen, Bezug, Ergänzungsfragen ---------- */
+.asst-teilfrage { margin: 12px -4px 6px; padding: 5px 9px; background: #eef2f5; border-left: 4px solid var(--ci-blau); border-radius: 4px; font-weight: 700; }
+.asst-teilfrage:first-child { margin-top: 0; }
+.asst-teilfrage span { display: block; font-size: 12.5px; font-weight: 700; letter-spacing: .5px; text-transform: uppercase; color: var(--muted); }
+.asst-bezug { font-size: 14px; color: #6b4a00; background: #fff8dc; border-radius: 4px; padding: 2px 8px; margin-bottom: 6px; display: inline-block; }
+.asst-folge { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--line); }
+.asst-folge-titel { font-size: 13px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .4px; flex: 0 0 100%; }
+.asst-folge button { border-radius: 16px; font-size: 15px; padding: 4px 12px; background: #f3f7f9; border-color: #b9c8d1; color: var(--ci-blau); text-align: left; white-space: normal; line-height: 1.25; }
+.asst-folge button:hover { background: var(--ci-blau); color: #fff; }
+.asst-folge button.asst-pdf { margin-left: auto; border-radius: 6px; background: #fff; color: var(--text); font-size: 14px; padding: 2px 9px; }
+.asst-msg table.kv { width: 100%; }
+.asst-msg h4 { margin: 10px 0 4px; }
+
+/* Tabellen in Antworten des Assistenten: feste Spaltenanteile, damit keine Spalte auf ein Wort je Zeile schrumpft */
+.tabellenbox > table.tbl.asst-tab { table-layout: fixed; width: 100%; min-width: 0; }
+.asst-tab col.c-name { width: 38%; } .asst-tab col.c-anschrift { width: 32%; } .asst-tab col.c-kontakt { width: 30%; } .asst-tab col.c-km { width: 0; }
+.asst-tab.mit-km col.c-name { width: 35%; } .asst-tab.mit-km col.c-anschrift { width: 29%; } .asst-tab.mit-km col.c-kontakt { width: 27%; } .asst-tab.mit-km col.c-km { width: 9%; }
+.asst-tab:not(.mit-km) th:last-child, .asst-tab:not(.mit-km) td:last-child { display: none; }
+.tabellenbox .tbl.asst-tab td { min-width: 0; hyphens: auto; overflow-wrap: break-word; }
+.tbl.asst-tab td a[href^="mailto:"] { white-space: normal; overflow-wrap: anywhere; }
+.tbl.asst-tab td a[href^="tel:"], .tbl.asst-tab td a.kontakt { white-space: normal; }
+.asst-vorschlaege { flex: 0 0 auto; }
+.asst-vorschlaege.kompakt { padding-top: 6px; }
+.asst-msg .tabellenbox { max-height: 340px; }
+
+/* Personennamen und Eigennamen werden nie mit Trennstrich umbrochen */
+.pers, td.pers, .plan-name, .tabellenbox .tbl td.pers, #sp-tabelle td:first-child, #sp-tabelle button.link { hyphens: none; -webkit-hyphens: none; }
+
+/* Überschriften der Kästen brechen nur an Wortgrenzen um */
+.kasten-kopf .kasten-titel, .kachel2-kopf h3, .fenster-titel, h1, h2, h3, h4 { hyphens: manual; -webkit-hyphens: manual; }

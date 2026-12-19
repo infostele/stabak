@@ -1,7 +1,7 @@
 // Offline-Betrieb des Stabsportals: jede Datei der Seite wird beim Abruf zwischengespeichert.
 // Mit Netz gilt immer die aktuelle Fassung (zuerst Netz), ohne Netz die zuletzt geladene.
 // Live-Daten und Stabsserver-Schnittstellen (/api/) werden nie zwischengespeichert.
-const CACHE = "stabsportal-v5";
+const CACHE = "stabsportal-v6";
 self.addEventListener("install", e => self.skipWaiting());
 // Ältere Zwischenspeicher (frühere Programmfassungen) entfernen, damit keine veralteten Dateien ausgeliefert werden.
 self.addEventListener("activate", e => e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k.startsWith("stabsportal-") && k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())));

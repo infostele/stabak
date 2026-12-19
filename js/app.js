@@ -20,6 +20,8 @@ import * as vKomm from "./view_kommunikation.js";
 import * as vWissen from "./view_lagewissen.js";
 import * as vHilfe from "./view_hilfe.js";
 import * as vUebung from "./view_uebung.js";
+import * as vPlan from "./view_einsatzplan.js";
+import * as vPersonal from "./view_personal.js";
 import * as uebung from "./uebung.js";
 import * as fw from "./fruehwarnung.js";
 import * as erinnerung from "./erinnerung.js";
@@ -27,7 +29,8 @@ import * as assistent from "./assistent.js";
 import * as aw from "./auswirkungen.js";
 import { meineEinheit, offen as aufgabeOffen, einheitDer, ueberfaellig } from "./aufgabe.js";
 import { aufgabeOeffnen, hinweisElement } from "./aufgabe_fenster.js";
-import { fenster, fensterOffen, dialogeEinrichten, tabellenEinrichten, kartenKlappbar } from "./fenster.js";
+import { fenster, fensterOffen, dialogeEinrichten, tabellenEinrichten } from "./fenster.js";
+import * as kasten from "./kasten.js";
 import { berechnen as lagestufeBerechnen, skalaElement } from "./lagestufe.js";
 
 // ---------------------------------------------------------------- Symbole (eigene Strichzeichnungen)
@@ -45,6 +48,8 @@ const ICON = {
   anforderungen: "M3 7h11v9H3zM14 10h4l3 3v3h-7zM7 19a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3zM17.5 19a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3z",
   stabsbetrieb: "M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM2.5 20a6.5 6.5 0 0 1 13 0M16 4.5a3.5 3.5 0 0 1 0 6.5M18 14a6 6 0 0 1 3.5 6",
   uebung: "M5 21V4M5 4h12l-3 4 3 4H5",
+  einsatzplan: "M8 4h8v3H8zM6 5H5a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1V6a1 1 0 0 0-1-1h-1M8 12l2 2 4-4M8 17h8",
+  personal: "M8 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM2.5 19a5.5 5.5 0 0 1 11 0M15 5h6M15 9h6M15 13h6M15 17h6",
   szenarien: "M6 3v12M6 21a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM18 9a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM18 9c0 5-12 3-12 6",
   daten: "M4 6c0-1.7 3.6-3 8-3s8 1.3 8 3-3.6 3-8 3-8-1.3-8-3zM4 6v12c0 1.7 3.6 3 8 3s8-1.3 8-3V6M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3",
   fragen: "M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-4-4",
@@ -71,8 +76,10 @@ const MENUE = [
   { gruppe: "Stab", punkte: [
     { key: "kommunikation", name: "Warnung und Presse", modul: vKomm, tipp: "Texte für Bevölkerung, Presse und soziale Medien mit Freigabe" },
     { key: "anforderungen", name: "Anforderungen, Kosten", modul: vStab, opts: { teile: ["anforderungen", "kosten"] }, tipp: "Kräfte und Gerät anfordern, Angebote, Kostenrechner, Kostensätze" },
-    { key: "stabsbetrieb", name: "Stabsbetrieb", modul: vStab, opts: { teile: ["cockpit", "besetzung", "unterkuenfte", "telefon"] }, tipp: "Überblick der Leitung, Besetzung und Schichtübergabe, Unterkünfte, Telefonbuch" } ] },
+    { key: "stabsbetrieb", name: "Stabsbetrieb", modul: vStab, opts: { teile: ["cockpit", "besetzung", "unterkuenfte", "telefon"] }, tipp: "Überblick der Leitung, Besetzung und Schichtübergabe, Unterkünfte, Telefonbuch" },
+    { key: "personal", name: "Stabspersonal", modul: vPersonal, tipp: "Mitglieder des Stabes mit Erreichbarkeit und Qualifikation, Schichtplan der Lage, Einsätze je Person" } ] },
   { gruppe: "Vorbereitung", punkte: [
+    { key: "einsatzplan", name: "Einsatzpläne", modul: vPlan, tipp: "Musterszenarien je Ort: Aufgaben je Einheit, Versorgungspunkte, Kräfte, Bedarf, Kontakte, PDF" },
     { key: "uebung", name: "Übungen", modul: vUebung, tipp: "Übungsszenarien mit fiktiven Werten, die sich jedes Mal anders entwickeln" },
     { key: "szenarien", name: "Was-wäre-wenn", modul: vSzen, tipp: "Auswirkungen von Hochwasser, Sperrungen und Ausfällen durchrechnen" },
     { key: "daten", name: "Datenbasis", modul: vDaten, tipp: "Stand und Aktualisierung der Datenbasis" },
@@ -90,7 +97,7 @@ function schluessel(name, opts = {}) {
   return "arbeitsplatz";
 }
 
-let aktuell = null;
+let aktuell = null, kastenAus = null;
 const seitenFenster = new Map();   // key -> { f, punkt } für Seiten, die als Fenster gelöst sind
 
 export function zeige(name, opts = {}) {
@@ -105,6 +112,8 @@ export function zeige(name, opts = {}) {
   box.innerHTML = "";
   const kopf = $("#seitenkopf"); kopf.innerHTML = "";
   kopf.append(...[h("span", { class: "pfad" }, icon(key), p.gruppe, " › ", h("b", {}, p.name)), h("span", { class: "tipp" }, p.tipp || ""),
+    p.voll ? null : h("button", { title: "Kästen dieser Seite ein- und ausblenden, alle auf- oder zuklappen, Standard wiederherstellen", onclick: e => kasten.ansichtMenue($("#seite"), key, e.currentTarget) }, "⚙ Ansicht"),
+    p.voll ? null : h("button", { title: "Diese Seite als PDF mit Wappen und Erstellungsdatum", onclick: async () => { const P = await import("./pdf.js"); P.pdfAusElement($("#seite"), p.name); } }, "PDF"),
     p.voll ? null : h("button", { title: "Diese Seite als verschiebbares Fenster lösen. So lassen sich zwei Seiten nebeneinander nutzen.", onclick: () => alsFenster(key) }, "⧉ als Fenster"),
     h("button", { title: "Hilfe zu dieser Seite", onclick: () => assistent.oeffnen(`Wie funktioniert „${p.name}“?`) }, "? Hilfe")].filter(Boolean));
   if (location.hash !== "#" + key) history.replaceState(null, "", "#" + key);
@@ -112,7 +121,9 @@ export function zeige(name, opts = {}) {
   // Jede Seite bekommt einen eigenen Behälter. Verlässt man die Seite, hängt er nicht mehr im Dokument;
   // daran erkennen die Ansichten, dass sie nicht mehr neu zeichnen dürfen.
   const seite = h("div", { class: "seiteninhalt", "data-seite": key }); box.append(seite);
-  Promise.resolve(p.modul.render(seite, { ...(p.opts || {}), ...opts })).catch(e => { console.error(e); seite.append(h("div", { class: "alarm" }, "Fehler beim Anzeigen: " + e.message)); });
+  kastenAus?.(); kastenAus = null;
+  Promise.resolve(p.modul.render(seite, { ...(p.opts || {}), ...opts })).catch(e => { console.error(e); seite.append(h("div", { class: "alarm" }, "Fehler beim Anzeigen: " + e.message)); })
+    .then(() => { if (seite.isConnected && !p.voll && key !== "arbeitsplatz") kastenAus = kasten.einrichten(seite, key, p.name); });
 }
 
 // Seite als schwebendes Fenster (verschieben, Größe ändern, einklappen). Die Hauptfläche zeigt dann den Arbeitsplatz.
@@ -123,7 +134,7 @@ function alsFenster(key) {
   const box = h("div", { class: "seite-im-fenster" });
   const f = fenster({ id: "seite." + key, titel: p.name, inhalt: box, breite: Math.min(900, window.innerWidth - 120), hoehe: Math.min(760, window.innerHeight - 120), onClose: () => seitenFenster.delete(key) });
   seitenFenster.set(key, { f, punkt: p });
-  Promise.resolve(p.modul.render(box, { ...(p.opts || {}) })).catch(e => box.append(h("div", { class: "alarm" }, "Fehler: " + e.message)));
+  Promise.resolve(p.modul.render(box, { ...(p.opts || {}) })).catch(e => box.append(h("div", { class: "alarm" }, "Fehler: " + e.message))).then(() => { if (key !== "arbeitsplatz") kasten.einrichten(box, key, p.name); });
   if (!aktuell) zeige(key === "arbeitsplatz" ? "aufgaben" : "arbeitsplatz");
 }
 
@@ -191,7 +202,7 @@ function kopfAktualisieren() {
   const s = store.server, fuss = $("#speicherstatus"); if (!fuss) return;
   fuss.innerHTML = "";
   fuss.append(h("div", {}, h("span", { class: "punkt", style: `background:${s.aktiv ? (s.fehler ? "#e0a000" : "#3fb950") : "#8b96a3"}` }), s.aktiv ? (s.fehler ? "Stabsserver gestört" : "Stabsserver verbunden (Mehrplatz)") : "Einzelplatz: Speicher in diesem Browser"),
-    h("div", { style: db.DB.geladen ? "" : "color:#ffb4a9;font-weight:700" }, db.DB.geladen ? `Datenbasis Stand ${db.DB.meta?.gepackt ? String(db.DB.meta.gepackt).slice(0, 10).split("-").reverse().join(".") : "unbekannt"} · Version 2` : "Datenbasis fehlt · Version 2"));
+    h("div", { style: db.DB.geladen ? "" : "color:#ffb4a9;font-weight:700" }, db.DB.geladen ? `Datenbasis Stand ${db.DB.meta?.gepackt ? String(db.DB.meta.gepackt).slice(0, 10).split("-").reverse().join(".") : "unbekannt"} · Version 2.1` : "Datenbasis fehlt · Version 2.1"));
 }
 
 // ---------------------------------------------------------------- Anmeldung: Name und Einheit des Arbeitsplatzes
@@ -315,7 +326,7 @@ async function start() {
 
   // Brücken für Analyse und Karte (statische Datei, unabhängig von der Datenbasis)
   fetch("daten/bruecken.json").then(r => r.ok ? r.json() : null).then(d => { if (d) db.DB.bruecken = d.bruecken; }).catch(() => {});
-  dialogeEinrichten(); tabellenEinrichten($("#inhalt")); kartenKlappbar($("#seite"));
+  dialogeEinrichten(); tabellenEinrichten(document.body);
   window.addEventListener("hashchange", () => { const k = location.hash.slice(1); if (PUNKTE[k] && k !== aktuell) zeige(k); });
 
   const lage = await aktiveLage();

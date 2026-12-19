@@ -1,4 +1,4 @@
-# Stabsportal – Verwaltungsstab Landkreis Altenkirchen (Version 2)
+# Stabsportal – Verwaltungsstab Landkreis Altenkirchen (Version 2.1)
 
 Arbeitsprogramm für den Verwaltungsstab (§§ 38, 39 LBKG RLP). Im Mittelpunkt steht die Erledigung der eigenen Aufgaben: **Was muss ich tun. Was habe ich getan. Was kommt auf mich zu. Wie ist der Stand.**
 
@@ -14,13 +14,17 @@ Empfehlungen des Programms sind Vorschläge an den Stab. Keine einsatztaktischen
 - **Abschließen mit Rückfrage.** „Aufgabe abschließen“ fragt nach Ergebnis und tatsächlichen Kosten und lässt sich abbrechen. Abgeschlossene Aufgaben stehen im Lagewissen und im Lagebericht.
 - **Auswirkungen auf andere Einheiten.** Das Programm prüft laufend, ob Sperrungen, Gefahrenbereiche oder Ausfälle auf der Lagekarte Aufgaben anderer Einheiten treffen. Beispiel: Verpflegung ist bestellt, auf dem Zufahrtsweg liegen Bäume. Die Versorgung erhält einen roten Hinweis mit Umweg oder „nicht erreichbar“ und kann mit einem Klick die Räumung bei der zuständigen Einheit anfragen. Ist geräumt, wird die Sperrung **aufgehoben** (nicht gelöscht) und die Versorgung erhält „Weg wieder frei“.
 - **Zeichnungen auf der Karte werden beschrieben.** Nach jedem Punkt, Kreis, Kasten, jeder Strecke, Fläche oder Ellipse öffnet sich ein Notizfenster. Die Einträge fließen ins Lagewissen, in den Lagebericht und in die Prüfung der Auswirkungen.
+- **Jeder Kasten sieht gleich aus und gehört dem Nutzer.** Auf allen Seiten hat jeder Kasten denselben Kopf mit Überschrift, darunter klar abgesetzt den Inhalt. Jeder Kasten lässt sich am Kopf verschieben, an der Ecke unten rechts in Breite und Höhe ziehen, zuklappen (▾), schließen (✕), als Fenster lösen (⧉) und als PDF ausgeben. Der Text fließt mit der Breite um, wie in einer Tabellenzelle mit Zeilenumbruch. „⚙ Ansicht“ oben rechts holt geschlossene Kästen zurück. Die Anordnung merkt sich das Programm je Einheit und Seite.
+- **Jede Einheit hat ihre Grundansicht.** Der Arbeitsplatz der Leitung beginnt mit dem Gesamtüberblick aller Einheiten, Entscheidungen und Freigaben und der Stabsbesetzung. Die anderen Einheiten sehen zuerst ihre Aufgaben und Hinweise und dazu ihre Fachkästen (zum Beispiel schutzbedürftige Einrichtungen im Gebiet, Versorger mit Störungsnummern, Sperrungen und Brücken, Texte und Freigaben).
+- **PDF zu allem.** Einrichtung (Karteikarte), Aufgabe mit Ablaufplan und Chronik, Einheit mit allen Aufgaben, Aufgabenliste, jeder Kasten, jedes Fenster, jede Seite, Antworten des Assistenten, Einsatzpläne, Mitgliederliste, Schichtplan und Personenblatt. Jedes PDF trägt das Kreiswappen, Datum und Uhrzeit der Erstellung, Seitenzahlen und in der Übung den Vermerk ÜBUNG.
+- **Ablaufplan als Baum.** Der Ablauf einer Aufgabe ist wie ein Verzeichnis gegliedert: Phase, Schritt, Unterpunkte zum Abhaken. Jede Ebene lässt sich auf- und zuklappen.
 - **Übung und Ernstfall sind getrennt.** In der Betriebsart Übung steht ÜBUNG über allem, alle Mess- und Warnwerte sind fiktiv und so gekennzeichnet, und das Programm ruft keine Livedienste ab. Livedaten gibt es nur in Vorsorge, Voralarm, Einsatz und Nachsorge.
 
 ## Menü
 
 | Gruppe | Seite | Zweck |
 |---|---|---|
-| Meine Arbeit | **Mein Arbeitsplatz** | Kacheln: Was muss ich tun, Hinweise und Auswirkungen, Was kommt auf mich zu (Vorschau), Anfragen, Was habe ich getan, Stand meiner Einheit (mit Kosten), Lage aktuell, Andere Einheiten. Kacheln lassen sich verschieben, ein- und ausblenden, auf- und zuklappen; die Anordnung merkt sich der Arbeitsplatz. |
+| Meine Arbeit | **Mein Arbeitsplatz** | Grundansicht der eigenen Einheit. Allgemeine Kästen: Was muss ich tun, Hinweise und Auswirkungen, Was kommt auf mich zu (Vorschau), Anfragen, Was habe ich getan, Stand meiner Einheit (mit Kosten), Lage aktuell, Andere Einheiten. Dazu 18 Fachkästen, je Einheit vorbelegt, alle zuschaltbar. |
 | | **Aufgabentafel** | Wahlweise alle Einheiten mit ihren Aufgaben oder nur die eigene Einheit, als Tafel oder Tabelle. Tabellen lassen sich in beide Richtungen verschieben. |
 | | **Karte** | Lagekarte über den ganzen Bildschirm: zeichnen und beschreiben, Aufgabenorte, Einrichtungen, Brücken mit Befahrbarkeit, Hochwasser- und Starkregenflächen, Wassertiefe per Klick. |
 | Lage | **Lagebild, Meldungen** | Meldung erfassen und auswerten (Erstbewertung, Betroffene, Vorschläge). Vorschläge für die eigene Einheit werden Aufgaben, die übrigen gehen als Anfrage an die zuständige Einheit. Lagestufe, Prognose. |
@@ -31,14 +35,41 @@ Empfehlungen des Programms sind Vorschläge an den Stab. Keine einsatztaktischen
 | Stab | **Warnung und Presse** | Textentwürfe mit Freigabe. |
 | | **Anforderungen, Kosten** | Kräfte und Gerät anfordern, Angebote, Auftrag, Kostenrechner, Kostensätze. |
 | | **Stabsbetrieb** | Überblick der Leitung, Besetzung und Schichtübergabe, Unterkünfte, Telefonbuch. |
-| Vorbereitung | **Übungen** | 20 Übungsszenarien, siehe unten. |
+| | **Stabspersonal** | Mitgliederdatenbank des Verwaltungsstabes, Schichtplan der Lage mit Vorschlag und Prüfung, Einsätze je Person, siehe unten. |
+| Vorbereitung | **Einsatzpläne** | 92 Musterszenarien je Ort mit Aufgaben, Versorgungspunkten, Kräften, Bedarf, Kontakten und PDF, siehe unten. |
+| | **Übungen** | 20 Übungsszenarien, siehe unten. |
 | | **Was-wäre-wenn** | Hochwasser, Sperrungen und Ausfälle durchrechnen, Resilienz-Kennzahlen. |
 | | **Datenbasis**, **Abfragen** | Stand, Lücken, gezielte Abfragen. |
-| Programm | **Einstellungen**, **Hilfe** | Arbeitsplatz, Sicherung, Lagen verwalten, Stabsserver, KI; Schritt-für-Schritt-Hilfe (28 Themen). |
+| System | **Einstellungen**, **Hilfe** | Arbeitsplatz, Sicherung, Lagen verwalten, Stabsserver, KI; Schritt-für-Schritt-Hilfe (36 Themen). |
 
 **Fenster:** Aufgaben, Karteikarten, der Assistent und jede Seite lassen sich als Fenster öffnen, verschieben, in der Größe ändern, verkleinern und schließen (✕). Menügruppen und Abschnitte lassen sich auf- und zuklappen. Die Schrift wird mit Strg und + größer, mit Strg und − kleiner.
 
-**Assistent** (Knopf oben rechts): beantwortet Fragen zur Bedienung, zu den Aufgaben und zum Lagewissen der laufenden Lage und zur Datenbasis (Einrichtungen, Orte, Betreiber, Störungsnummern, Brücken), nennt Lücken mit Beschaffungsweg und gibt Hinweise zur nächsten sinnvollen Handlung. Das geht ohne KI. Ist ein KI-Zugang eingerichtet, vertieft Claude die Antwort mit Werkzeugen auf denselben Daten und, außerhalb der Übung, mit amtlichen Livedaten und Internetsuche.
+**Assistent** (Knopf oben rechts): beantwortet Fragen aus allen Daten des Programms, ohne KI nach festen Regeln:
+
+- eigene Aufgaben, Hinweise, Vorschau, Stand und Kosten der Lage, überfällige Aufgaben, offene Schritte einer Aufgabe („Was fehlt noch bei Aufgabe #3?“),
+- Datenbasis: Einrichtungen und Betriebe nach Art, Ort, Verbandsgemeinde und Umkreis („Wer hat Bagger in Daaden und 10 km Umkreis?“), Ortsprofile, Amtsträger, Störungsnummern, Betriebe mit Gerät und Material rund um einen Ort,
+- Hochwassergefahr je Ort und je Einrichtung mit Wassertiefen aus den Gefahrenkarten,
+- Musterszenarien („Einsatzplan Hochwasser Sieg in Betzdorf“, „Was ist bei einem langen Stromausfall in Wissen zu tun?“) mit Nachfragen zu Aufgaben, Betreuungsstellen, Bedarf, Kräften und Kontakten,
+- Versorgungsbedarf für eine Zahl von Personen und Tagen mit Rechenweg,
+- Stabspersonal: wer hat Dienst, wer ist verfügbar, wo hat der Schichtplan Lücken (private Rufnummern nennt der Assistent nie),
+- Zuständigkeit der Einheiten und Bedienung des Programms.
+
+Mehrere Fragen in einer Nachricht werden nacheinander beantwortet. Der Assistent merkt sich Ort und Thema („und Kitas?“, „und im Umkreis von 10 km?“). Nach jeder Antwort schlägt er Ergänzungsfragen vor, die bei der Aufgabe weiterhelfen. Jede Antwort lässt sich als PDF ausgeben. Was in den Daten nicht steht, nennt er als Lücke. Ist ein KI-Zugang eingerichtet, vertieft Claude die Antwort mit Werkzeugen auf denselben Daten und, außerhalb der Übung, mit amtlichen Livedaten und Internetsuche.
+
+## Einsatzpläne (Musterszenarien)
+
+- 92 Szenarien, aus der Datenbasis berechnet: Hochwasser je Gewässer (Wied, Sieg, Daadenbach, Elbbach, Heller, Wisserbach, Asdorfer Bach, Holzbach; Gewässernamen nur aus festgesetzten Überschwemmungsgebieten) für den gesamten Verlauf und je Ort, Hochwasser an weiteren Gewässern je Ort, Starkregen und Sturzflut, langer Stromausfall, Ausfall der Trinkwasserversorgung, Ausfall von Telefon und Mobilfunk, Hitzewelle und Sturm je Verbandsgemeinde, zum Teil auch für den ganzen Kreis.
+- Jeder Plan enthält: Überblick mit Zahlen, Lage in den einzelnen Orten (Einwohner und Gebäude in der Gefahrenfläche, betroffene Einrichtungen mit Wassertiefe, abgeschnittene Ortsteile, Brücken), voraussichtliche Aufgaben je Stabseinheit mit Zeitfenster, Vorschläge für Betreuungsstellen, Versorgungspunkte, Bereitstellungsräume und Anlaufstellen außerhalb der Gefahrenfläche, anzufordernde Kräfte (Feuerwehr, THW, Hilfsorganisationen) und Betriebe mit Gerät, Versorgungsbedarf mit Rechenweg getrennt nach Betroffenen und Einsatzkräften, zu beteiligende Stellen, Rufnummern und E-Mail-Adressen, Annahmen und Lücken.
+- Stufe (häufiges, mittleres, extremes Hochwasser), Dauer und Zahl der Einsatzkräfte sind einstellbar. „PDF dieses Plans“ erzeugt das vollständige Dokument (15 bis 35 Seiten), „Alle PDFs der Gruppe“ alle Pläne einer Gruppe. In einer Lage legt „Aufgaben in die laufende Lage übernehmen“ die Aufgaben der eigenen Einheit an und sendet die übrigen als Vorschlag an die zuständigen Einheiten.
+- Musterpläne sind Vorschläge zur Vorbereitung, keine Lagemeldung und keine Einsatzanweisung. Vorgeschlagene Betreuungsstellen und Betriebe sind nicht vertraglich gebunden und vor Ort zu prüfen. Die Idee, Auswirkungen je Ort vorab durchzurechnen und daraus Handlungsvorschläge abzuleiten, folgt dem Fraunhofer-Bericht zu RegioGuard-PRO (Forschung Kompakt, 2. November 2026); übernommen wurde nur der Ansatz, kein Programmteil.
+
+## Stabspersonal und Einsatzplanung
+
+- **Mitgliederdatenbank:** je Person Stabseinheit und Funktion, Einsetzbarkeit in weiteren Einheiten, Leitungsbefähigung, Dienststelle, dienstliche und private Erreichbarkeit, Qualifikationen, Anfahrtszeit, Verfügbarkeit, Abwesenheiten, Bemerkung. Eingabe über eine Maske oder durch Einlesen einer Liste (CSV, Vorlage im Programm). Das Programm enthält keine Personen; die Liste pflegt der Kreis.
+- **Schichtplan der Lage:** Raster aus Einheiten und Schichten. „Vorschlag erstellen“ füllt leere Felder zuerst mit eigenen Mitgliedern der Einheit, dann mit Aushilfen, und verteilt die Stunden gleichmäßig. Die Prüfung meldet unbesetzte Schichten, Doppelbelegung, Abwesenheit und unterschrittene Ruhezeit. Je Einteilung Status (geplant, bestätigt, im Dienst, beendet, ausgefallen), Zeiten und Bemerkung.
+- **Rechte:** Leitung und Innerer Dienst pflegen alle Personen und den ganzen Plan, jede andere Einheit ihre eigenen Mitglieder und ihre Zeile. Das ist eine Arbeitsregel wie bei den Aufgaben, kein Zugriffsschutz.
+- **Ausgaben:** Mitgliederliste, Schichtplan mit Prüfung und Einsätzen je Person, Personenblatt, jeweils als PDF; Liste als CSV ohne private Nummern.
+- Schichtlänge (8 Stunden) und Ruhezeit (11 Stunden) sind einstellbare Planungswerte, keine Rechtsauskunft. Maßgeblich sind Dienstanweisung und Arbeitszeitrecht.
 
 ## Übungen
 
@@ -53,6 +84,7 @@ Empfehlungen des Programms sind Vorschläge an den Stab. Keine einsatztaktischen
 
 - **Die Datenbasis wird mit der Seite veröffentlicht** (Entscheidung 18.12.2026), in der öffentlichen Fassung `daten/datenbasis.json`: Mobilfunknummern sind entfernt, ungeprüfte Einträge bleiben enthalten und sind am Feld „Prüfstatus“ erkennbar. Jeder Arbeitsplatz lädt sie beim Öffnen und holt sich neuere Fassungen selbst (`daten/stand.json`).
 - **Lagedaten** (Lagen, Meldungen, Aufgaben, Anfragen, Karteneinträge, Tagebuch) liegen nur im Browser des Arbeitsplatzes und, mit Stabsserver, in dessen Datenbank im Kreisnetz. Sie gehen nie an GitHub.
+- **Stabspersonal und Schichtpläne** sind personenbezogene Daten. Sie liegen wie die Lagedaten nur im Browser des Arbeitsplatzes und, mit Stabsserver, in dessen Datenbank im Kreisnetz. Sie werden nie mit der Seite veröffentlicht und gehören nicht in das Repository. Private Rufnummern stehen nur im Personenblatt, nicht in Listen, nicht in der CSV-Ausgabe und nicht in Antworten des Assistenten. „Lagestand sichern“ schreibt alle gespeicherten Datensätze in eine Datei, auch das Stabspersonal; diese Datei ist entsprechend zu schützen.
 - Die Zuordnung zur Einheit ist eine Einstellung des Arbeitsplatzes, keine Anmeldung mit Kennwort. Sie verhindert Versehen und Durcheinander, ersetzt aber keine Zugriffskontrolle. Wer Zugriffsschutz braucht, betreibt das Programm mit Stabsserver und Kennwort im Kreisnetz.
 
 ## Betrieb auf GitHub Pages
@@ -87,7 +119,8 @@ Standardmodell Claude Fable 5.2, wählbar Opus 5.5 und Sonnet 5.5 (Einstellungen
 
 - Rechenkern und Daten (aus Version 1 übernommen): `store.js` (IndexedDB, Abgleich), `datenbasis.js`, `analyse.js` (Regelwerk, Stabseinheiten), `netz.js` (Straßennetz, Umwege), `live.js`, `prognose.js`, `lagestufe.js`, `lagekarte.js`, `kaskaden.js`, `kosten.js`.
 - Neu in Version 2: `app.js` und `css/shell.css` (Grundgerüst, Menü, Kopf), `fenster.js` (verschiebbare Fenster), `arbeitsplatz.js` (Kacheln), `aufgabe.js` (Regeln: wer darf was, Anfragen, Abschluss), `vorlagen.js` (Abläufe, Mengen, Kosten), `aufgabe_fenster.js`, `view_aufgaben.js` (Tafel, Tabelle), `auswirkungen.js` (Wechselwirkungen zwischen Einheiten), `lagewissen.js`, `empfehlung.js` (Vorschau und Hinweise), `assistent.js`, `hilfe.js`, `uebung.js` und `uebung_szenarien.js`.
-- Datensätze tragen `typ` und `lageId`. Wichtige Typen: `aufgabe` (mit `einheit`, `schritte`, `chronik`, `kosten`, `ort`), `anfrage`, `karteneintrag` (mit `aufgehoben`), `meldung`, `bericht`, `lagedaten`.
+- Neu in Version 2.1: `kasten.js` und `css/kasten.css` (einheitliche Kästen auf allen Seiten), `pdf.js` (PDF mit Wappen, Datum, Seitenzahlen; Bibliothek pdfmake in `vendor/pdfmake/`), `dokumente.js` (Dokumente für Einrichtung, Aufgabe, Einheit, Aufgabenliste), `ablaufplan.js` (Ablaufbaum), `fachkacheln.js` (Fachkästen und Grundansicht je Einheit), `planungswerte.js`, `einsatzplan.js` und `view_einsatzplan.js` (Musterszenarien), `personal.js` und `view_personal.js` (Stabspersonal, Schichtplan), `assistent_wissen.js` (Wissensquellen und Ergänzungsfragen des Assistenten).
+- Datensätze tragen `typ` und `lageId`. Wichtige Typen: `aufgabe` (mit `einheit`, `schritte`, `chronik`, `kosten`, `ort`), `anfrage`, `karteneintrag` (mit `aufgehoben`), `meldung`, `bericht`, `lagedaten`, `mitglied` (ohne `lageId`), `schicht`.
 
 ## Werkzeuge
 
@@ -102,6 +135,8 @@ Standardmodell Claude Fable 5.2, wählbar Opus 5.5 und Sonnet 5.5 (Einstellungen
 
 Pegel: LfU RLP, Hochwasserportal NRW. Warnungen: DWD, BBK. Vorhersage: DWD MOSMIX über Bright Sky (nicht amtlicher Vermittler, gekennzeichnet). Karten: basemap.de (BKG), LfU RLP Geodienste (Hochwasser- und Sturzflutgefahrenkarten), LVermGeo, DWD GeoServer. Gebäude und Anschriften: Hausumringe und Hauskoordinaten RLP, © GeoBasis-DE / LVermGeo RLP, Datenlizenz Deutschland – Namensnennung 2.0. Straßen und Brücken: ATKIS Basis-DLM. Schulen: Schulverzeichnis des Kreises (Abruf 18.12.2026). HydroZwilling RLP ist nur verlinkt, weil die Nutzungsbedingungen Skripte und eigene Programme verbieten. Schwellen (Meldehöhe Betzdorf 200/270 cm, HQ-Werte) aus der Rollenbeschreibung.
 
+Kreiswappen: `img/wappen.svg`, von der Kreisverwaltung am 19.12.2026 bereitgestellt. Die Führung des Wappens ist dem Landkreis vorbehalten. PDF-Erzeugung: pdfmake 0.2.20 (MIT-Lizenz) mit der Schrift Roboto (Apache-Lizenz 2.0), Lizenztext in `vendor/pdfmake/`.
+
 Funktionsabgleich mit anderer Stabssoftware und rechtlicher Rahmen (nur Funktionsideen, keine Übernahme von Code, Texten, Bildern oder Marken): `docs/Abgleich_Fremdsysteme.md`.
 
 ## Rechenannahmen
@@ -112,10 +147,13 @@ Funktionsabgleich mit anderer Stabssoftware und rechtlicher Rahmen (nur Funktion
 - Das vorgeschlagene Schutzziel einer Aufgabe stammt aus Stichworten im Text und ist ein Vorschlag; maßgeblich ist die Wahl des Bearbeiters.
 - Kosten sind Schätzungen aus Planungsannahmen (Tarif- und Mietsätze, Zuschläge, Verpflegung je Person und Tag). Verbindlich sind Angebot und Rechnung.
 - Einwohner und Gebäude in Gefahrenflächen sind Obergrenzen nach den Gefahrenkarten, keine Vorhersage für ein laufendes Ereignis.
+- **Planungswerte für den Versorgungsbedarf:** Gesetzt ist nur die Trinkwassernotversorgung mit 15 Litern je Person und Tag (§ 2 Erste Wassersicherstellungsverordnung, laut Rollenbeschreibung). Alle anderen Werte sind als **Annahme** gekennzeichnet und auf der Seite Einsatzpläne änderbar: Getränke 2 Liter je Person und Tag, 3 Mahlzeiten je Tag, 20 % der Betroffenen brauchen eine öffentliche Notunterkunft, 1 % der Einwohner bei flächigem Stromausfall, 4,5 m² je untergebrachter Person, 20 Personen je Toilette, 50 Plätze je Bus, 20 % ohne eigene Fahrmöglichkeit. Sobald der Katastrophenschutz des Kreises Werte vorgibt, werden sie dort eingetragen und als bestätigt geführt. Jede Rechnung zeigt den Rechenweg und den Status des Wertes.
+- **Betroffene in Musterszenarien:** bei Hochwasser die geschätzten Einwohner in der Gefahrenfläche der gewählten Stufe (Obergrenze), bei Ausfall von Strom, Wasser oder Telekommunikation alle Einwohner des Gebiets. Betreuungsstellen werden aus den erfassten Hallen, Bürgerhäusern und Gemeindehäusern außerhalb der Gefahrenfläche vorgeschlagen, nach Entfernung und Plätzen; Eignung, Schlüsselgewalt und Notstrom sind nicht erfasst.
+- Der Ablauf einer Aufgabe wird aus ihrem Titel erkannt. Aufgaben, die nur klären, ermitteln oder jemanden verständigen sollen, erhalten keinen Ablauf mit Bestellung und Kostenschätzung. Der Ablauf lässt sich im Aufgabenfenster ändern.
 - Alle Ergebnisse sind Planungsnäherungen, keine Lagemeldungen.
 
-## Geprüft und nicht geprüft (Stand 18.12.2026)
+## Geprüft und nicht geprüft (Stand 19.12.2026)
 
-Geprüft im Browser (Chrome, 1920, 1366 und 1024 Pixel Breite) mit automatischen Durchläufen: Aufgabe anlegen, Schritte, Kosten, Abschluss mit Rückfrage, Anfrage an andere Einheit, Schreibschutz fremder Aufgaben, versperrte Zufahrt mit Räumung und Aufhebung der Sperrung, Lagewissen, Lagebericht, Assistent ohne KI, zwei Übungsszenarien mit Auswertung, alle 17 Seiten ohne Fehlanzeigen, Altbestand aus Version 1, Mehrplatzbetrieb mit Stabsserver an zwei Plätzen (Aufgaben, Anfragen und Karteneinträge des anderen Platzes, gleichzeitiges Anlegen).
+Geprüft im Browser (Chrome, 1600 und 1366 Pixel Breite) mit automatischen Durchläufen: alle 19 Seiten für die Einheiten Leitung und Gesundheit ohne Fehlanzeigen; Kästen mit Kopf, Schließen und Wiedereinblenden; PDF für Einrichtung, Aufgabe, Einheit, Aufgabenliste, Kasten, Antwort des Assistenten, Mitgliederliste, Schichtplan und Personenblatt; alle 92 Musterszenarien als PDF erzeugt; Stabspersonal (Maske, Einlesen einer Liste, Vorschlag, Prüfung, Rechte je Einheit); Assistent mit 58 Fragen und allen vorgeschlagenen Ergänzungsfragen; Übernahme von Planaufgaben in eine Lage. Aus Version 2 (18.12.2026) geprüft: Aufgabe anlegen, Schritte, Kosten, Abschluss mit Rückfrage, Anfrage an andere Einheit, Schreibschutz fremder Aufgaben, versperrte Zufahrt mit Räumung und Aufhebung der Sperrung, Lagewissen, Lagebericht, Übungsszenarien mit Auswertung, Mehrplatzbetrieb mit Stabsserver an zwei Plätzen.
 
-Nicht geprüft: KI-Vertiefung (kein Schlüssel in der Testumgebung), Mehrplatzbetrieb mit mehr als zwei Plätzen und im echten Kreisnetz, Übung im Mehrplatzbetrieb, Verhalten ohne Netz, andere Browser als Chrome.
+Nicht geprüft: KI-Vertiefung (kein Schlüssel in der Testumgebung), Verschieben und Größenänderung der Kästen mit der Maus (nur die gespeicherte Anordnung), Stabspersonal und Schichtplan im Mehrplatzbetrieb, Mehrplatzbetrieb mit mehr als zwei Plätzen und im echten Kreisnetz, Übung im Mehrplatzbetrieb, Verhalten ohne Netz, andere Browser als Chrome, Ausdruck der PDF auf Papier.

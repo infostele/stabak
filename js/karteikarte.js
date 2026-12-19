@@ -102,7 +102,7 @@ export function karteikarte(r, { onSchliessen = null, aktionen = [] } = {}) {
       onSchliessen ? h("button", { class: "kk-zu", title: "Schließen", onclick: onSchliessen }, "×") : null),
     h("div", { class: "kk-reiter" }, ...knoepfe),
     inhalt,
-    aktionen.length ? h("div", { class: "kk-aktionen" }, ...aktionen) : null);
+    h("div", { class: "kk-aktionen" }, ...aktionen, h("button", { class: "klein kk-pdf", title: "Alle Angaben zu dieser Einrichtung als PDF mit Wappen und Datum", onclick: async () => { const [{ poiDok }, P] = await Promise.all([import("./dokumente.js"), import("./pdf.js")]); P.pdfErstellen(await poiDok(r)); } }, "PDF")));
 }
 
 // Liegt ein Punkt in einem Lagekarten-Eintrag (Fläche, Kasten, Kreis, Ellipse; Linien: 150 m Puffer)?
@@ -131,5 +131,8 @@ function abstandStrecke(lat, lon, a, b) {
 export async function karteikarteFenster(r) {
   const { fenster } = await import("./fenster.js");
   const aktionen = r._lat != null ? [h("button", { class: "klein", onclick: () => window.stabsportal?.zeige("karte", { kennung: r.kennung }) }, "In der Karte zeigen")] : [];
-  return fenster({ id: "kk-" + (r.kennung || r.name), titel: r.name || "Karteikarte", breite: 560, inhalt: karteikarte(r, { aktionen }) });
+  return fenster({ id: "kk-" + (r.kennung || r.name), titel: r.name || "Karteikarte", breite: 560, inhalt: karteikarte(r, { aktionen }), pdf: async () => (await import("./dokumente.js")).poiDok(r) });
 }
+
+// Für Dokumente und PDF (dokumente.js)
+export { lbl as feldName, STAMM as STAMMFELDER, QUELLE as QUELLFELDER, amtstraeger };

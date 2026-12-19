@@ -51,7 +51,7 @@ export function naechsterKnoten(lat, lon, maxKm = 2) {
   return bd <= maxKm ? best : null;
 }
 
-const HQ_BIT = { hq10: 1, hq100: 2, hqextrem: 4 };
+export const HQ_BIT = { hq10: 1, hq100: 2, hqextrem: 4 };
 export const HQ_NAME = { hq10: "HQ10 (häufiges Hochwasser)", hq100: "HQ100 (mittleres Hochwasser)", hqextrem: "HQextrem (seltenes Hochwasser)" };
 
 // Sperrungen zusammenstellen

@@ -1,10 +1,13 @@
 // Assistent: ein Fenster, das aus allem antwortet, was das Programm weiß.
 // Reihenfolge der Quellen: 1 Programmhilfe (Bedienung), 2 eigene Aufgaben, Anfragen, Hinweise, Vorschau,
 // 3 Lagewissen der aktiven Lage, 4 Mess- und Warnwerte (im Ernstfall amtlich, in der Übung fiktiv),
-// 5 Datenbasis des Kreises, 6 Empfehlungen je Aufgabe. Das alles läuft ohne KI und ohne Internet nach festen
+// 5 Einsatzpläne (Musterszenarien), Versorgungsbedarf, Stabspersonal und Schichtplan, Hochwassergefahr,
+// 6 Datenbasis des Kreises mit Betrieben und ihrem Gerät, 7 Empfehlungen je Aufgabe. Mehrteilige Fragen werden zerlegt,
+// Folgefragen beziehen sich auf die vorige Antwort, und nach jeder Antwort stehen passende Ergänzungsfragen zum Anklicken.
+// Das alles läuft ohne KI und ohne Internet nach festen
 // Regeln und Suche. Ist die KI eingerichtet (Einstellungen), vertieft sie die Antwort mit Zugriff auf dieselben Quellen.
 // Antworten sind Vorschläge an den Stab. Fehlt eine Angabe, steht sie als Lücke da; nichts wird geschätzt.
-import { h, norm, zeit as uhr, datumZeit, dauerText, alterMin, md, download, toCSV, toast, sprachKnopf, anhaengen } from "./util.js";
+import { h, norm, zeit as uhr, datumZeit, dauerText, alterMin, md, download, toCSV, toast, sprachKnopf, anhaengen, kontaktEl } from "./util.js";
 import { fenster, fensterOffen } from "./fenster.js";
 import { einstellung, setzeEinstellung, alle } from "./store.js";
 import { aktiveLageId, aktiveLage } from "./lagebuch.js";
@@ -14,7 +17,11 @@ import * as A from "./aufgabe.js";
 import * as aw from "./auswirkungen.js";
 import * as lw from "./lagewissen.js";
 import { hilfeSuchen, FUNKTIONEN_HILFE } from "./hilfe.js";
-import { antworten } from "./antworten.js";
+import { antwortenAlle, artenIn } from "./antworten.js";
+import * as W from "./assistent_wissen.js";
+import { blockHtml, pdfErstellen, pdfAusElement } from "./pdf.js";
+import { ablaufBloecke } from "./ablaufplan.js";
+import { orteErkennen } from "./datenbasis.js";
 import { empfehlungen } from "./empfehlung.js";
 import { vorlage, eur } from "./vorlagen.js";
 import { berechnen as lagestufe } from "./lagestufe.js";
@@ -23,6 +30,8 @@ import { aufgabeOeffnen, neueAufgabeDialog, anfrageDialog, hinweisElement, einhe
 let verlaufEl = null, eingabeEl = null, modusEl = null, chipsEl = null, laeuft = false;
 let protokoll = [];     // [{ rolle: "ich"|"er", el }] bleibt erhalten, wenn das Fenster geschlossen wird
 let kiVerlauf = [];     // Gesprächsverlauf für die KI
+let kontext = {};       // Bezug für Folgefragen: zuletzt genannte Art, Ort, Verbandsgemeinde, Einsatzplan, Aufgabe
+const gestellt = new Set();   // schon gestellte Fragen, damit Ergänzungsfragen sich nicht wiederholen
 const uebung = () => einstellung("betriebsart") === "Übung";
 const zeige = (view, opts) => window.stabsportal?.zeige(view, opts);
 
@@ -40,6 +49,8 @@ const RE = {
   hilfe: /\b(wie (kann|lege|mache|erstelle|schliesse|oeffne|finde|aendere|funktioniert|geht|trage|zeichne|starte|beende|verschiebe|drucke|sende|lösche|loesche|stelle|richte|klappe|bekomme)|wo (finde|ist|kann|steht|sehe|stelle)|anleitung|bedienung|was kann (das programm|der assistent|ich hier|man hier)|welche funktionen|programmfunktion\w*)\b/,
   einheit: /\b(was macht|aufgaben (der|von|des|bei)|stand (der|bei|von)|wie weit ist|einheit)\b/,
   alle: /\b(alle aufgaben|aufgaben aller|alle einheiten|gesamte aufgaben|aufgabenstand)\b/,
+  ueber: /\b(ueberfaellig\w*|frist\w* (abgelaufen|ueberschritten|verstrichen)|verspaetet|im verzug|zu spaet)\b/,
+  ablauf: /\b(was fehlt|fehlt noch|noch offen|noch zu tun|naechste[rn]? schritt|ablauf\w*|schritte|unterpunkte)\b/,
 };
 const EINHEIT_RE = { LTG: /\b(leitung|landrat|gesamtleitung)\b/, LAGE: /\b(lage und dokumentation|dokumentation|einheit lage)\b/, PRESSE: /\b(presse|bevoelkerungsinformation|pressestelle)\b/, INNEN: /\b(innerer dienst|innere[nr]? dienst|personal|finanzen)\b/, ORDNUNG: /\b(ordnung|sicherheit|katastrophenschutz|ordnungsamt)\b/, GESUND: /\b(gesundheit|soziales|betreuung|gesundheitsamt)\b/, VERSORG: /\b(versorgung|infrastruktur|logistik)\b/, UMWELT: /\b(umwelt|veterinaer|wasserwirtschaft)\b/, VERB: /\b(verbindung|verbindungsperson\w*)\b/ };
 
@@ -162,8 +173,9 @@ async function teilKosten(d, a) {
   return el;
 }
 
-function teilAufgabe(a, mitEmpfehlung = true) {
+function teilAufgabe(a, mitEmpfehlung = true, mitAblauf = false) {
   const el = abschnitt(`Aufgabe #${a.nr} · ${A.einheitName(A.einheitDer(a))}`);
+  if (mitAblauf) { const n = A.naechsterSchritt(a), f = A.fortschritt(a); anhaengen(el, h("div", {}, h("b", {}, A.offen(a) ? `Noch offen: ${f.gesamt - f.erledigt} von ${f.gesamt} Schritten.` : "Die Aufgabe ist abgeschlossen."), n && A.offen(a) ? ` Als Nächstes: ${n.titel}.` : ""), ...ablaufBloecke(a).map(blockHtml)); }
   anhaengen(el, h("div", {}, aufgabeLink(a), " ", statusBadge(a), " ", A.offen(a) && a.frist ? fristBadge(a.frist) : null),
     h("div", {}, `Ablauf „${vorlage(a.vorlage).name}“, Stand: ${A.standKurz(a)}. Besteht seit ${dauerText(A.beginn(a), a.erledigt || Date.now())}. Kosten rund ${eur(a.kosten?.netto)} netto geschätzt.`));
   const ch = A.chronik(a).slice(-6);
@@ -173,7 +185,7 @@ function teilAufgabe(a, mitEmpfehlung = true) {
     const emp = empfehlungen(a);
     if (emp.length) anhaengen(el, h("div", { style: "margin-top:6px" }, h("b", {}, "Empfehlungen:")));
     for (const e of emp.slice(0, 7)) anhaengen(el, h("div", { class: "empf" + (e.luecke ? " luecke" : "") }, h("b", {}, e.titel + (e.text ? ": " : "")), e.text || "",
-      e.zeilen?.length ? tabelle(["Name", "Ort", "Telefon", "km"], e.zeilen.slice(0, 5).map(z => [[datensatzLink(z.r || z), z.zusatz ? h("div", { class: "muted" }, z.zusatz) : ""], z.ort, z.telefon || h("span", { class: "luecke" }, "Lücke"), z.dist != null ? z.dist.toFixed(1).replace(".", ",") : ""])) : null));
+      e.zeilen?.length ? tabelle(["Name", "Ort", "Telefon, E-Mail", "km"], e.zeilen.slice(0, 5).map(z => [[datensatzLink(z.r || z), z.zusatz ? h("div", { class: "muted" }, z.zusatz) : ""], z.ort, z.r ? kontaktEl(z.r, { leer: "Lücke" }) : z.telefon || h("span", { class: "luecke" }, "Lücke"), z.dist != null ? z.dist.toFixed(1).replace(".", ",") : ""])) : null));
     anhaengen(el, h("div", { class: "muted" }, "Empfehlungen sind Vorschläge aus der Datenbasis. Telefonnummern mit Prüfstatus „ungeprüft“ vor dem Anruf prüfen."));
   }
   anhaengen(el, h("div", { class: "zeile" }, knopf("Aufgabe öffnen", () => aufgabeOeffnen(a.id), "klein primaer")));
@@ -246,11 +258,13 @@ function teilDatenbasis(a) {
       for (const z of a.zeilen.slice(0, n)) { const r = z.r; tb.append(h("tr", {},
         h("td", {}, datensatzLink(r), h("div", { class: "muted" }, z.zusatz || KATEGORIEN[r._kat]?.label || "")),
         h("td", {}, [r.strasse, [r.plz, r.ort || r.ortsgemeinde].filter(Boolean).join(" ")].filter(Boolean).join(", ") || h("span", { class: "luecke" }, "Anschrift: Lücke")),
-        h("td", {}, r.telefon || r.nummer || h("span", { class: "luecke" }, "–")),
-        h("td", { style: "text-align:right;white-space:nowrap" }, z.dist != null ? z.dist.toFixed(1).replace(".", ",") + " km" : ""))); }
+        h("td", {}, kontaktEl(r, { leer: "–" })),
+        h("td", { style: "text-align:right;white-space:nowrap" }, z.dist != null ? z.dist.toFixed(1).replace(".", ",") : ""))); }
       mehr.hidden = a.zeilen.length <= n;
     };
-    anhaengen(el, h("div", { class: "tabellenbox auto" }, h("table", { class: "tbl" }, h("thead", {}, h("tr", {}, h("th", {}, "Name"), h("th", {}, "Anschrift"), h("th", {}, "Telefon"), h("th", {}, ""))), tb)),
+    const mitKm = a.zeilen.some(z => z.dist != null);
+    anhaengen(el, h("div", { class: "tabellenbox auto" }, h("table", { class: "tbl asst-tab" + (mitKm ? " mit-km" : "") }, h("colgroup", {}, h("col", { class: "c-name" }), h("col", { class: "c-anschrift" }), h("col", { class: "c-kontakt" }), h("col", { class: "c-km" })),
+      h("thead", {}, h("tr", {}, h("th", {}, "Name"), h("th", {}, "Anschrift"), h("th", {}, "Telefon, E-Mail"), h("th", { title: "Entfernung in Luftlinie", style: "text-align:right" }, mitKm ? "km" : ""))), tb)),
       h("div", { class: "zeile" }, mehr, knopf("Als Tabelle sichern", () => download("Antwort.csv", toCSV(a.zeilen.map(z => ({ Name: z.r.name, Art: z.zusatz, Strasse: z.r.strasse, PLZ: z.r.plz, Ort: z.r.ort, Gemeinde: z.r.ortsgemeinde, Telefon: z.r.telefon, Email: z.r.funktions_email, Entfernung_km: z.dist?.toFixed(1), Kennung: z.r.kennung, Pruefstatus: z.r.pruefstatus }))), "text/csv"))));
     fuell(8);
   }
@@ -259,48 +273,117 @@ function teilDatenbasis(a) {
   return el;
 }
 
+// Abschnitt aus Blöcken (Einsatzplan, Bedarf, Stabspersonal, Hochwassergefahr, Zuständigkeit)
+function teilWissen(w) {
+  const el = abschnitt(w.quelle);
+  for (const b of w.bloecke) { const x = blockHtml(b); if (x) el.append(x.matches?.("table.tbl") ? h("div", { class: "tabellenbox auto" }, x) : x); }
+  if (w.knoepfe?.length) anhaengen(el, h("div", { class: "zeile" }, ...w.knoepfe.map(k => knopf(k.text, () => k.ziel ? zeige(...k.ziel) : k.pdf ? pdfErstellen(k.pdf) : k.anfrage ? anfrageDialog({ an: k.anfrage }) : k.karte ? import("./karteikarte.js").then(m => m.karteikarteFenster(k.karte)) : null))));
+  return el;
+}
+function teilUeberfaellig(d) {
+  if (!d.lageId) return abschnitt("Überfällige Aufgaben", ohneLage());
+  const l = A.ordnen(d.aufg.filter(a => A.offen(a) && A.ueberfaellig(a))).sort((a, b) => (A.einheitDer(a) === d.meine ? 0 : 1) - (A.einheitDer(b) === d.meine ? 0 : 1));
+  const el = abschnitt("Überfällige Aufgaben");
+  if (!l.length) return anhaengen(el, h("div", {}, "Zurzeit ist keine Aufgabe überfällig."));
+  return anhaengen(el, h("div", {}, `${l.length} ${l.length === 1 ? "Aufgabe hat ihre" : "Aufgaben haben ihre"} Frist überschritten${d.meine ? `, davon ${l.filter(a => A.einheitDer(a) === d.meine).length} in Ihrer Einheit` : ""}:`), liste(l.slice(0, 12).map(a => aufgabeZeile(a, { mitEinheit: true })), true), h("div", { class: "zeile" }, knopf("Aufgabentafel öffnen", () => zeige("aufgaben"))));
+}
+
 // ------------------------------------------------------------------ Regelantwort zusammenstellen
-// Liefert { teile: [Element], leer: bool, kontext: Kurztext für die KI }
+// Liefert { teile: [Element], treffer, daten, leer: bool, kontext: Kurztext für die KI }
+// Eine Nachricht mit mehreren Fragen wird zerlegt und Teil für Teil beantwortet. Spätere Teile übernehmen Ort und Art des vorigen Teils.
 export async function antwort(frageText) {
+  const stuecke = W.teilen(frageText);
+  if (stuecke.length <= 1) return antwortEinzeln(stuecke[0] || frageText);
+  const ges = { teile: [], treffer: [], daten: { eigene: [] }, leer: true, kontext: "" };
+  for (const [i, st] of stuecke.entries()) {
+    const r = await antwortEinzeln(st, { gleicheNachricht: i > 0 });
+    ges.teile.push(h("div", { class: "asst-teilfrage" }, h("span", {}, `Teil ${i + 1} von ${stuecke.length}`), st.replace(/^(und|sowie|außerdem)\s+/i, "")));
+    if (r.leer) ges.teile.push(h("div", { class: "muted" }, "Dazu finde ich nichts. Bitte Art und Ort nennen oder die Frage einzeln stellen."));
+    else { ges.teile.push(...r.teile); ges.leer = false; }
+    ges.treffer.push(...r.treffer.filter(x => !ges.treffer.includes(x)));
+    ges.daten = { ...ges.daten, ...r.daten, eigene: [...ges.daten.eigene, ...(r.daten.eigene || [])] };
+  }
+  ges.kontext = ges.treffer.length ? `Das Programm hat die ${stuecke.length} Teilfragen regelbasiert beantwortet aus: ${ges.treffer.join(", ")}.` : "Das Programm hat regelbasiert nichts gefunden.";
+  return ges;
+}
+
+async function antwortEinzeln(frageRoh, { gleicheNachricht = false } = {}) {
+  const erg = W.ergaenzen(frageRoh, kontext, { gleicheNachricht }), frageText = erg.text;
   const t = norm(frageText), d = await lageDaten();
-  const teile = [], treffer = [];
+  const teile = [], treffer = [], daten = { eigene: [] };
   const dazu = (name, el) => { if (el) { teile.push(el); treffer.push(name); } };
+  if (erg.bezug) teile.push(h("div", { class: "asst-bezug" }, erg.bezug));
 
   // bestimmte Aufgabe: "#3", "Aufgabe 3"
   const nr = /#\s*(\d+)/.exec(frageText)?.[1] || /\baufgabe (?:nr\.? ?|nummer )?(\d+)\b/.exec(t)?.[1];
   const aufgabe = nr ? d.aufg.find(a => String(a.nr) === nr) : null;
   if (nr && !aufgabe && d.lageId) dazu("aufgabe", abschnitt("Aufgabe", h("div", {}, `Eine Aufgabe #${nr} gibt es in dieser Lage nicht.`)));
-  if (aufgabe) { if (RE.kosten.test(t)) dazu("kosten", await teilKosten(d, aufgabe)); dazu("aufgabe", teilAufgabe(aufgabe)); }
-
-  if (!aufgabe) {
-    if (RE.tun.test(t)) dazu("tun", teilTun(d));
-    if (RE.getan.test(t)) dazu("getan", await teilGetan(d));
-    if (RE.vorschau.test(t)) dazu("vorschau", teilVorschau(d));
-    if (RE.sperr.test(t)) dazu("sperrungen", teilSperrungen(d));
-    if (RE.hinweis.test(t)) dazu("hinweise", teilHinweise(d));
-    if (RE.alle.test(t)) dazu("alle", teilAlle(d));
-    if (RE.einheit.test(t)) { const id = Object.keys(EINHEIT_RE).find(k => EINHEIT_RE[k].test(t)); if (id) dazu("einheit", teilEinheit(d, id)); }
-    if (RE.stand.test(t)) dazu("stand", await teilStand(d));
-    if (RE.kosten.test(t)) dazu("kosten", await teilKosten(d, null));
-    if (RE.empf.test(t) && d.meine && d.lageId && !treffer.includes("tun")) { const top = A.ordnen(d.aufg.filter(a => A.einheitDer(a) === d.meine && A.offen(a)))[0]; if (top) dazu("aufgabe", teilAufgabe(top)); }
-    if (RE.extern.test(t) && !RE.hilfe.test(t)) dazu("extern", await teilExtern(d));
+  if (aufgabe) {
+    if (RE.kosten.test(t)) dazu("kosten", await teilKosten(d, aufgabe));
+    dazu("aufgabe", teilAufgabe(aufgabe, !RE.kosten.test(t), RE.ablauf.test(t)));
+    daten.aufgabe = aufgabe; daten.aufgabeOrt = aufgabe.ort?.ortsgemeinde || aufgabe.ort?.name && orteErkennen(aufgabe.ort.name)[0]?.name || orteErkennen(`${aufgabe.titel} ${aufgabe.beschreibung || ""}`)[0]?.name || null;
+    kontext = { ...kontext, aufgabeNr: aufgabe.nr, zuletzt: "aufgabe", ...(daten.aufgabeOrt ? { ort: orteErkennen(daten.aufgabeOrt)[0] || kontext.ort, vg: undefined } : {}) };
   }
   const willHilfe = RE.hilfe.test(t);
+
+  // Wissen mit eigener Rechnung: Einsatzplan, Versorgungsbedarf, Stabspersonal, Hochwassergefahr, Zuständigkeit
+  const wissen = [];
+  if (!aufgabe && !willHilfe) {
+    const bedarf = await W.bedarfAntwort(frageText), mitZahl = bedarf && bedarf.bloecke.some(b => b.tabelle);
+    const plan = mitZahl ? null : await W.planAntwort(frageText, kontext, d.meine);
+    if (plan) wissen.push(plan);
+    else for (const w of [bedarf, await W.personalAntwort(frageText), W.gefahrAntwort(frageText, kontext), W.betriebeAntwort(frageText, kontext), W.zustaendigAntwort(frageText)]) if (w) wissen.push(w);
+  }
+  const hat = n => wissen.some(w => w.name === n);
+  const ohneLageTeile = hat("plan") || hat("bedarf");
+
+  if (!aufgabe && !ohneLageTeile) {
+    if (RE.tun.test(t)) { dazu("tun", teilTun(d)); daten.topAufgabe = d.meine ? A.ordnen(d.aufg.filter(a => A.einheitDer(a) === d.meine && A.offen(a)))[0] : null; }
+    if (RE.getan.test(t)) dazu("getan", await teilGetan(d));
+    if (RE.vorschau.test(t)) dazu("vorschau", teilVorschau(d));
+    if (RE.sperr.test(t) && !hat("gefahr")) dazu("sperrungen", teilSperrungen(d));
+    if (RE.hinweis.test(t) && !hat("gefahr")) dazu("hinweise", teilHinweise(d));
+    if (RE.ueber.test(t)) dazu("ueberfaellig", teilUeberfaellig(d));
+    if (RE.alle.test(t)) dazu("alle", teilAlle(d));
+    if (RE.einheit.test(t) && !hat("personal")) { const id = Object.keys(EINHEIT_RE).find(k => EINHEIT_RE[k].test(t)); if (id) dazu("einheit", teilEinheit(d, id)); }
+    if (RE.stand.test(t)) dazu("stand", await teilStand(d));
+    if (RE.kosten.test(t)) dazu("kosten", await teilKosten(d, null));
+    if (RE.empf.test(t) && d.meine && d.lageId && !treffer.includes("tun") && !wissen.length) { const top = A.ordnen(d.aufg.filter(a => A.einheitDer(a) === d.meine && A.offen(a)))[0]; if (top) { dazu("aufgabe", teilAufgabe(top)); daten.aufgabe = top; } }
+    if (RE.extern.test(t) && !willHilfe && !hat("gefahr")) dazu("extern", await teilExtern(d));
+  }
+  for (const w of wissen) { dazu(w.name, teilWissen(w)); daten.eigene.push(...(w.folge || [])); kontext = { ...kontext, zuletzt: w.name, ...Object.fromEntries(Object.entries(w.kontext || {}).filter(([, v]) => v !== undefined)) }; if (w.kontext?.ort) kontext.vg = w.kontext.vg; }
   if (willHilfe) dazu("hilfe", teilHilfe(frageText));
 
   // Lagewissen: immer mitsuchen, außer bei reinen Bedienfragen
-  const APP = ["tun", "getan", "vorschau", "hinweise", "sperrungen", "alle", "einheit", "stand", "kosten", "extern"];
+  const APP = ["tun", "getan", "vorschau", "hinweise", "sperrungen", "alle", "einheit", "stand", "kosten", "extern", "ueberfaellig", "plan", "bedarf", "personal", "zustaendig", "gefahr", "betriebe"];
   const appFrage = treffer.some(x => APP.includes(x));
   if (!willHilfe && !aufgabe && (!appFrage || treffer.includes("sperrungen"))) dazu("lagewissen", await teilLagewissen(d, frageText));
 
   // Datenbasis: gezielte Treffer (Art, Ort, Eigenschaft) immer; freie Namenssuche nur, wenn sonst nichts passt
-  if (!aufgabe && !willHilfe) {
-    const a = antworten(frageText);
-    const frei = /^(Treffer in der Datenbasis|Keine Antwort aus der Datenbasis)/.test(a.titel), fehlt = /^Datenbasis fehlt/.test(a.titel);
-    if (fehlt ? !appFrage : (a.zeilen?.length || a.text) && !/^Keine Antwort/.test(a.titel) && !(frei && (appFrage || treffer.includes("lagewissen")))) dazu("datenbasis", teilDatenbasis(a));
+  if (!aufgabe && !willHilfe && !wissen.some(w => ["plan", "bedarf", "gefahr", "personal", "betriebe", "zustaendig"].includes(w.name))) {
+    const arten = artenIn(frageText);
+    for (const a of antwortenAlle(frageText)) {
+      const frei = /^(Treffer in der Datenbasis|Keine Antwort aus der Datenbasis)/.test(a.titel), fehlt = /^Datenbasis fehlt/.test(a.titel);
+      if (!(fehlt ? !appFrage : (a.zeilen?.length || a.text) && !/^Keine Antwort/.test(a.titel) && !(frei && (appFrage || treffer.includes("lagewissen"))))) continue;
+      const el = teilDatenbasis(a);
+      if (a.ortsprofil && a.bezug?.ort) for (const b of W.ortGefahrBloecke(a.bezug.ort.ags)) { const x = blockHtml(b); if (x) el.insertBefore(x, el.querySelector(".tabellenbox")); }
+      if (a.einrichtung) {
+        try { const dok = await (await import("./dokumente.js")).poiDok(a.einrichtung); const i = dok.bloecke.findIndex(b => b.h === "Lage und Gefährdung"); const kv = i >= 0 ? dok.bloecke.slice(i + 1).find(b => b.kv) : null;
+          if (kv) anhaengen(el, h("div", { style: "margin-top:6px" }, h("b", {}, `Lage und Gefährdung: ${a.einrichtung.name}`)), blockHtml(kv), h("div", { class: "zeile" }, knopf("Karteikarte öffnen", async () => (await import("./karteikarte.js")).karteikarteFenster(a.einrichtung)), knopf("Karteikarte als PDF", () => pdfErstellen(dok)))); } catch (e) { console.warn(e); }
+        daten.einrichtung = a.einrichtung;
+      }
+      dazu("datenbasis", el);
+      if (a.bezug?.art) {
+        const lesbar = x => frageRoh.split(/[\s,;:?!()]+/).find(w => norm(w).includes(x.wort) && norm(w).length <= x.wort.length + 4) || x.a.name.split(/[,(]/)[0].trim();
+        daten.bezug = a.bezug; daten.anzahl = a.zeilen?.length || 0; daten.artWort = lesbar(arten.find(x => x.a.name === a.bezug.art) || arten[0] || { wort: "", a: { name: a.bezug.art } });
+        kontext = { ...kontext, zuletzt: "datenbasis", artWort: arten.map(lesbar).join(" und ") || kontext.artWort, artName: arten.map(x => x.a.name).join(", ") || kontext.artName, ort: a.bezug.ort || (a.bezug.vg || a.bezug.kreis ? null : kontext.ort), vg: a.bezug.vg || (a.bezug.ort || a.bezug.kreis ? null : kontext.vg), radius: a.bezug.radius };
+      } else if (a.bezug?.ort) { daten.bezug = a.bezug; daten.ortsprofil = !!a.ortsprofil; kontext = { ...kontext, zuletzt: "datenbasis", ort: a.bezug.ort, vg: null }; }
+    }
   }
-  if (!teile.length) dazu("hilfe", teilHilfe(frageText));   // letzte Möglichkeit: Bedienhilfe nach Stichwort
-  return { teile, treffer, leer: !teile.length, kontext: treffer.length ? `Das Programm hat regelbasiert bereits geantwortet aus: ${treffer.join(", ")}.` : "Das Programm hat regelbasiert nichts gefunden." };
+  if (!teile.filter(x => !x.classList?.contains("asst-bezug")).length) dazu("hilfe", teilHilfe(frageText));   // letzte Möglichkeit: Bedienhilfe nach Stichwort
+  if (d.lage) daten.lageOrte = orteErkennen(`${d.lage.titel} ${d.lage.beschreibung || ""}`).map(o => o.name);
+  const leer = !treffer.length;
+  return { teile, treffer, daten, d, leer, kontext: treffer.length ? `Das Programm hat regelbasiert bereits geantwortet aus: ${treffer.join(", ")}.` : "Das Programm hat regelbasiert nichts gefunden." };
 }
 
 // ------------------------------------------------------------------ Fenster
@@ -318,7 +401,7 @@ function vorschlaege() {
   const lage = !!aktiveLageId(), einh = !!A.meineEinheit();
   const v = lage && einh ? ["Was muss ich jetzt tun?", "Was kommt auf mich zu?", "Was habe ich getan?", "Welche Hinweise gibt es für mich?", "Wie ist der Stand der Lage?", "Was kostet die Lage bisher?"]
     : ["Wie lege ich eine Aufgabe an?", "Wie starte ich eine Übung?", "Was kann das Programm?"];
-  v.push(uebung() ? "Wie sind die fiktiven Pegel- und Wetterwerte?" : "Wie lege ich eine Aufgabe an?", "Pflegeheime in Betzdorf", "Bauunternehmen in Daaden und 10 km Umkreis", "Notrufnummern");
+  v.push(uebung() ? "Wie sind die fiktiven Pegel- und Wetterwerte?" : "Wie lege ich eine Aufgabe an?", "Einsatzplan Hochwasser Sieg in Betzdorf", "Wer hat jetzt Dienst?", "Versorgungsbedarf für 200 Personen für 2 Tage", "Pflegeheime in Betzdorf", "Wer hat Bagger in Daaden und 10 km Umkreis?", "Notrufnummern");
   return [...new Set(v)];
 }
 
@@ -334,7 +417,7 @@ async function modusZeigen() {
 
 function begruessen() {
   const n = DB.geladen ? Object.values(DB.kat).reduce((s, a) => s + a.length, 0) : 0;
-  blase("er", uebungMarke(), h("div", {}, h("b", {}, "Guten Tag. "), "Fragen Sie mich nach Ihren Aufgaben, dem Stand der Lage, Kosten, Sperrungen, Mess- und Warnwerten, nach Einrichtungen und Betrieben im Kreis oder nach der Bedienung des Programms."),
+  blase("er", uebungMarke(), h("div", {}, h("b", {}, "Guten Tag. "), "Fragen Sie mich nach Ihren Aufgaben, dem Stand der Lage, Kosten, Sperrungen, Mess- und Warnwerten, nach Einsatzplänen für einen Ort, dem Versorgungsbedarf, dem Schichtplan des Stabes, nach Einrichtungen und Betrieben im Kreis oder nach der Bedienung des Programms. Mehrere Fragen in einer Nachricht beantworte ich nacheinander. Unter jeder Antwort schlage ich Ergänzungsfragen vor."),
     h("div", { class: "muted", style: "margin-top:4px" }, `Ich kenne alle Programmfunktionen, das Lagewissen der aktiven Lage, die Aufgaben aller Einheiten und die Datenbasis des Kreises${n ? " mit " + n.toLocaleString("de-DE") + " Einträgen" : ""}. Was dort nicht steht, nenne ich als Lücke und erfinde es nicht. Meine Antworten sind Vorschläge an den Stab. Bei akuter Gefahr: 112 oder 110.`));
 }
 
@@ -351,12 +434,12 @@ export function oeffnen(frageText = "") {
     verlaufEl = h("div", { class: "asst-verlauf", "aria-live": "polite" });
     modusEl = h("div", { class: "asst-modus" });
     chipsEl = h("div", { class: "asst-vorschlaege" });
-    eingabeEl = h("textarea", { rows: 2, placeholder: "Frage eingeben, z. B. „Was muss ich jetzt tun?“ oder „Kitas in Wissen“ (Enter sendet)", "aria-label": "Frage an den Assistenten" });
+    eingabeEl = h("textarea", { rows: 2, placeholder: "Frage eingeben, z. B. „Was muss ich jetzt tun?“, „Kitas in Wissen“ oder „Einsatzplan Stromausfall VG Hamm“ (Enter sendet)", "aria-label": "Frage an den Assistenten" });
     eingabeEl.addEventListener("keydown", e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); frage(); } });
     const mikro = sprachKnopf(eingabeEl);
     const inhalt = h("div", { class: "asst" }, modusEl, verlaufEl, chipsEl,
       h("div", { class: "asst-eingabe" }, eingabeEl, h("div", { class: "spalte", style: "display:flex;flex-direction:column;gap:6px" }, h("button", { class: "primaer", type: "button", onclick: () => frage() }, "Senden"), mikro,
-        h("button", { class: "klein", type: "button", title: "Gespräch leeren und neu beginnen", onclick: () => { protokoll = []; kiVerlauf = []; verlaufEl.innerHTML = ""; begruessen(); chipsZeigen(); } }, "Neu"))));
+        h("button", { class: "klein", type: "button", title: "Gespräch leeren und neu beginnen", onclick: () => { protokoll = []; kiVerlauf = []; kontext = {}; gestellt.clear(); verlaufEl.innerHTML = ""; begruessen(); chipsZeigen(); } }, "Neu"))));
     f = fenster({ id: "assistent", titel: "Assistent", breite: 620, hoehe: Math.min(820, window.innerHeight - 110), klasse: "asst-fenster", inhalt, onClose: () => { verlaufEl = eingabeEl = modusEl = chipsEl = null; } });
     for (const p of protokoll) verlaufEl.append(p.el);
     if (!protokoll.length) begruessen();
@@ -376,6 +459,7 @@ export async function frage(text) {
   const meins = blase("ich", q);
   const box = blase("er", uebungMarke());
   try {
+    gestellt.add(norm(q));
     const a = await antwort(q);
     for (const el of a.teile) box.append(el);
     const ki = await kiDa();
@@ -387,6 +471,12 @@ export async function frage(text) {
       if (a.leer || einstellung("assistentKI", false)) kiFragen(q, a, kiBox);
       else kiBox.append(knopf("Mit KI vertiefen", () => kiFragen(q, a, kiBox)));
     }
+    // Ergänzungsfragen, die bei der Aufgabe weiterhelfen, und PDF dieser Antwort
+    const folge = a.leer ? [] : W.folgefragen({ treffer: a.treffer, daten: a.daten, d: a.d, gestellt });
+    const fuss = h("div", { class: "asst-folge nicht-drucken" });
+    if (folge.length) anhaengen(fuss, h("span", { class: "asst-folge-titel" }, "Dazu passend:"), ...folge.map(f => h("button", { type: "button", onclick: () => frage(f) }, f)));
+    if (!a.leer) fuss.append(h("button", { type: "button", class: "asst-pdf", title: "Diese Antwort als PDF mit Wappen und Datum", onclick: () => pdfAusElement(box, q.length > 90 ? q.slice(0, 90) + " …" : q, { art: "Antwort des Assistenten" }) }, "PDF"));
+    if (fuss.children.length) box.append(fuss);
   } catch (e) { console.error(e); box.append(h("div", { class: "warnung" }, "Bei der Antwort ist ein Fehler aufgetreten: " + (e.message || e))); }
   laeuft = false;
   if (verlaufEl) verlaufEl.scrollTop = meins.offsetTop - 8;

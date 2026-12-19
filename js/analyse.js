@@ -100,6 +100,7 @@ function A(titel, { sz = 4, prio = "2h", funktion = "noch nicht zugewiesen", tex
 }
 
 export function auswerten({ text, agsManuell = [], punkt = null, radiusKm = 2, zeitpunkt = new Date().toISOString(), betriebsart = "Einsatz", live = null }) {
+  agsManuell = [].concat(agsManuell || []);   // auch ein einzelner Schlüssel oder ein leerer Wert ist zulässig
   aufgNr = 0;
   const t = norm(text);
   const sz = SZENARIEN.filter(s => s.re.test(t));
@@ -467,7 +468,7 @@ Mit freundlichen Grüßen
 [Funktion], Verwaltungsstab Kreis Altenkirchen
 
 Unternehmen laut Betriebsdatenbank (ungeprüft, nach Entfernung):
-${ressourcen.bagger.slice(0, 12).map(r => `- ${r.name}, ${r.strasse || ""} ${r.ort || ""}, Tel. ${r.telefon || "fehlt"}, ${r.ressourcenart || r.branche}${r._dist < 90 ? ", ca. " + r._dist.toFixed(1) + " km" : ""}`).join("\n") || "- keine Treffer"}`;
+${ressourcen.bagger.slice(0, 12).map(r => `- ${r.name}, ${r.strasse || ""} ${r.ort || ""}, Tel. ${r.telefon || "fehlt"}${r.funktions_email ? ", E-Mail " + r.funktions_email : ""}, ${r.ressourcenart || r.branche}${r._dist < 90 ? ", ca. " + r._dist.toFixed(1) + " km" : ""}`).join("\n") || "- keine Treffer"}`;
 
   const versorger = `${kopf.replace("Gesamtleitung und Pressestelle", "Stabsleitung")}
 

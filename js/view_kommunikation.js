@@ -2,7 +2,7 @@
 // Bürgertelefon. Erzeugt aus den Daten der Lage (bestätigte Meldungen, Lagekarte, Unterkünfte, Sammelplätze,
 // Anlaufstellen, Notrufnummern). Sachlich, ehrlich, mit Verhaltenshinweisen, ohne Panik.
 // Jeder Text ist ein ENTWURF und braucht die Freigabe durch Gesamtleitung und Pressestelle.
-import { h, anhaengen, datumZeit, zeit, toast, download, eingabe } from "./util.js";
+import { h, anhaengen, datumZeit, zeit, toast, download, eingabe, mz } from "./util.js";
 import { alle, speichern, einstellung, setzeEinstellung } from "./store.js";
 import { aktiveLage, log } from "./lagebuch.js";
 import { DB, orteErkennen, gemeinde } from "./datenbasis.js";
@@ -45,7 +45,8 @@ export async function render(container) {
   const naechste = h("input", { type: "time", value: zeit(new Date(Date.now() + 2 * 3600e3)) });
   const telefon = h("input", { value: einstellung("buergertelefon", ""), placeholder: "Nummer Bürgertelefon, falls geschaltet" });
   telefon.onchange = () => setzeEinstellung("buergertelefon", telefon.value.trim());
-  const szWahl = h("div", { class: "zeile" }, ...Object.keys(VERHALTEN).map(id => h("label", { style: "display:flex;gap:4px;align-items:center;margin:0;color:inherit" }, h("input", { type: "checkbox", value: id, checked: daten.szIds.has(id) || null, style: "width:auto" }), id)));
+  const SZ_NAME = { hochwasser: "Hochwasser", starkregen: "Starkregen", hangrutsch: "Hangrutsch", sperrung: "Straßensperrung", strom: "Stromausfall", wasser: "Ausfall Trinkwasser", brand: "Brand", gefahrstoff: "Gefahrstoff", hitze: "Hitze", sturm: "Sturm", tk: "Ausfall Telefon und Internet", evakuierung: "Evakuierung" };
+  const szWahl = h("div", { class: "zeile" }, ...Object.keys(VERHALTEN).map(id => h("label", { class: "check", style: "display:flex;gap:6px;align-items:center;margin:0 10px 0 0;color:inherit" }, h("input", { type: "checkbox", value: id, checked: daten.szIds.has(id) || null }), SZ_NAME[id] || id)));
   const ta = h("textarea", { class: "textausgabe", style: "min-height:420px" });
   const zz = h("div", { class: "zeichen" });
   ta.oninput = () => { const n = ta.value.length; zz.textContent = `${n} Zeichen`; zz.classList.toggle("zuviel", art.value === "social" && n > 500); };
@@ -84,7 +85,7 @@ export async function render(container) {
         h("label", {}, "Verhaltenshinweise für"), szWahl,
         h("div", { class: "zeile", style: "margin-top:10px" }, h("button", { class: "primaer", onclick: erzeugen }, "Text erzeugen"),
           h("button", { onclick: () => kiUeberarbeiten(ta, art.value) }, "Mit KI überarbeiten")),
-        h("div", { class: "muted", style: "margin-top:8px" }, "Inhalt aus der Lage: ", `${daten.best.length} bestätigte Meldungen, ${daten.unterkuenfte.length} Notunterkünfte, ${daten.sammel.length} Sammelplätze, ${daten.anlauf.length} Anlaufstellen, ${daten.notrufe.length} Notrufnummern. Unbestätigte Meldungen werden nicht verwendet.`)),
+        h("div", { class: "muted", style: "margin-top:8px" }, "Inhalt aus der Lage: ", `${mz(daten.best.length, "bestätigte Meldung", "bestätigte Meldungen")}, ${mz(daten.unterkuenfte.length, "Notunterkunft", "Notunterkünfte")}, ${mz(daten.sammel.length, "Sammelplatz", "Sammelplätze")}, ${mz(daten.anlauf.length, "Anlaufstelle", "Anlaufstellen")}, ${mz(daten.notrufe.length, "Notrufnummer", "Notrufnummern")}. Unbestätigte Meldungen werden nicht verwendet.`)),
       h("div", { class: "karte" }, h("h3", { style: "margin-top:0" }, "Gespeicherte Texte"), verlauf)),
     h("div", { class: "karte" },
       h("div", { class: "zeile" }, h("h3", { class: "wachsen", style: "margin:0" }, "Text (bearbeitbar)"),

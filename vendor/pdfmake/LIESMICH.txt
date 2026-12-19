@@ -1,0 +1,3 @@
+pdfmake 0.2.20 (MIT), https://github.com/bpampuch/pdfmake
+Schrift Roboto in vfs_fonts.js: Apache License 2.0, Google.
+Wird nur geladen, wenn ein PDF erzeugt wird.

@@ -9,7 +9,7 @@ import { kaskadenBlock, erreichbarkeitBlock } from "./view_teile.js";
 import { berechnen as stufeBerechnen, skalaElement, pegelWert, STUFEN } from "./lagestufe.js";
 import { prognose, prognoseText } from "./prognose.js";
 import { einheitVon } from "./analyse.js";
-import { anhaengen } from "./util.js";
+import { anhaengen, kontaktEl } from "./util.js";
 import * as A from "./aufgabe.js";
 
 let box, letzteAuswertung = null, kiLaeuft = false, renderNr = 0;
@@ -264,8 +264,8 @@ function ressourcenTabelle(res) {
   const namen = { bagger: "Bagger, Radlader, Erdbau", busse: "Busse, Personenbeförderung", transport: "Transport, Lkw", pumpen: "Pumpen, Sanitär", notstrom: "Elektro, Notstrom", forst: "Forst", landwirtschaft: "Landwirtschaft" };
   return h("div", {}, ...Object.entries(namen).filter(([k]) => res[k]?.length).map(([k, n]) => h("details", { open: k === "bagger" },
     h("summary", {}, `${n} (${res[k].length})`),
-    h("table", { class: "tbl" }, h("tr", {}, ...["Unternehmen", "Ort", "Telefon", "Art", "km"].map(x => h("th", {}, x))),
-      ...res[k].map(r => h("tr", {}, h("td", {}, r.name), h("td", {}, r.ortsgemeinde || r.ort), h("td", {}, r.telefon || "–"), h("td", {}, r.ressourcenart || r.branche), h("td", {}, r._dist < 90 ? r._dist.toFixed(1) : "–")))))));
+    h("table", { class: "tbl" }, h("tr", {}, ...["Unternehmen", "Ort", "Telefon, E-Mail", "Art", "km"].map(x => h("th", {}, x))),
+      ...res[k].map(r => h("tr", {}, h("td", {}, r.name), h("td", {}, r.ortsgemeinde || r.ort), h("td", {}, kontaktEl(r, { leer: "–" })), h("td", {}, r.ressourcenart || r.branche), h("td", {}, r._dist < 90 ? r._dist.toFixed(1) : "–")))))));
 }
 
 function vorschlagListe(vs, a) {

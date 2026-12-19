@@ -12,13 +12,15 @@ import { kacheln } from "./fenster.js";
 import { sammeln } from "./lagewissen.js";
 import { vorlageErkennen, eur } from "./vorlagen.js";
 import { berechnen as stufeBerechnen, skalaElement } from "./lagestufe.js";
+import { FACH, GRUNDANSICHT, fachDaten } from "./fachkacheln.js";
 
-let box, raster = null, abo = null, daten = null;
+let box, raster = null, abo = null, daten = null, fach = null;
 
 async function laden() {
   const lageId = aktiveLageId(), meine = A.meineEinheit();
   const [aufg, anfragen, logb] = await Promise.all([A.aufgabenDerLage(lageId), alle("anfrage", lageId), alle("logbuch", lageId)]);
   daten = { lageId, meine, aufg, anfragen, logb, meineA: aufg.filter(a => A.einheitDer(a) === meine) };
+  fach = await fachDaten(lageId);
   return daten;
 }
 
@@ -48,7 +50,8 @@ export async function render(container) {
   };
   schnell.addEventListener("keydown", ev => { if (ev.key === "Enter") anlegen(); });
 
-  raster = kacheln("arbeitsplatz", [
+  // Jede Einheit hat ihre eigene Grundansicht und ihre eigene gespeicherte Anordnung.
+  const allgemein = [
     { id: "tun", titel: "Was muss ich tun", breite: 6, render: tun, zahl: () => daten.meineA.filter(A.offen).length, zahlKlasse: () => daten.meineA.some(A.ueberfaellig) ? "rot" : "" },
     { id: "hinweise", titel: "Hinweise und Auswirkungen", breite: 6, render: hinweise, zahl: () => fuerEinheit(daten.meine, { nurNeu: true }).length, zahlKlasse: () => fuerEinheit(daten.meine, { nurNeu: true }).some(x => x.stufe >= 3) ? "rot" : "gelb" },
     { id: "vorschau", titel: "Was kommt auf mich zu", breite: 4, render: vorschau, zahl: () => vorschauFuer(daten.meine).length },
@@ -57,10 +60,14 @@ export async function render(container) {
     { id: "status", titel: "Stand meiner Einheit", breite: 6, render: status },
     { id: "lage", titel: "Lage aktuell", breite: 6, render: lageKachel },
     { id: "andere", titel: "Andere Einheiten", breite: 12, render: andere },
-  ]);
+    ...Object.entries(FACH).map(([id, f]) => ({ id, titel: f.titel, breite: f.breite, fach: true, render: k => f.render(k, daten, fach) })),
+  ];
+  const grund = GRUNDANSICHT[meine] || GRUNDANSICHT.ORDNUNG;
+  const panels = [...grund.map(id => allgemein.find(p => p.id === id)).filter(Boolean), ...allgemein.filter(p => !grund.includes(p.id)).map(p => ({ ...p, aus: true }))];
+  raster = kacheln("arbeitsplatz." + meine, panels);
   anhaengen(box,
     h("div", { class: "werkzeugzeile ap-kopf" },
-      h("h2", {}, "Mein Arbeitsplatz"), einheitBadge(meine), h("span", { class: "muted" }, einstellung("nutzer", "")),
+      einheitBadge(meine), h("span", { class: "muted ap-zweck", title: e.zweck }, e.zweck),
       h("div", { class: "schnell-box" }, schnell, erkannt),
       h("button", { class: "primaer", onclick: anlegen }, "+ Aufgabe"),
       h("button", { onclick: () => anfrageDialog() }, "Anfrage an andere Einheit"),
@@ -74,7 +81,7 @@ export async function render(container) {
 let warte = null;
 export function aktualisieren(typ) {
   if (!raster || !box?.isConnected) return;
-  if (!["aufgabe", "anfrage", "karteneintrag", "meldung", "lagedaten", "logbuch", "brueckenstatus", "*"].includes(typ)) return;
+  if (!["aufgabe", "anfrage", "karteneintrag", "meldung", "lagedaten", "logbuch", "brueckenstatus", "kommunikation", "anforderung", "kapazitaet", "besetzung", "schicht", "mitglied", "bericht", "lage", "*"].includes(typ)) return;
   clearTimeout(warte); warte = setTimeout(async () => { if (!raster || !box?.isConnected) return; await laden(); raster.neu(); }, 250);
 }
 

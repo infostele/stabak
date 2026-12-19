@@ -1,7 +1,7 @@
 // Interaktive Lagekarte (Rolle Abschnitt 11): Ebenen in aufklappbaren Gruppen, Straßennetz (ATKIS),
 // Einrichtungen als Karteikarten, amtliche Kartendienste, Zeichenwerkzeuge (Kommentar, Punkt, Strecke,
 // Fläche, Kasten, Kreis, Ellipse) mit Zeitstempel und Verfasser. Mit Stabsserver sehen alle Plätze dieselbe Karte.
-import { anhaengen, lsGet, lsSet, eingabe, rueckfrage } from "./util.js";
+import { anhaengen, lsGet, lsSet, eingabe, rueckfrage, kontaktEl } from "./util.js";
 import { h, esc, datumZeit, toast, distKm, toCSV, download, zeit } from "./util.js";
 import { alle, speichern, loeschen, einstellung, server } from "./store.js";
 import { DB, KATEGORIEN, suche, imUmkreis, gemeindeVonPunkt, behinderungEinrichtungen } from "./datenbasis.js";
@@ -464,8 +464,8 @@ function auswahlListe(titel, rows) {
       h("button", { class: "klein", onclick: () => window.print() }, "Drucken"),
       h("button", { class: "klein", title: "Schließen", onclick: () => { auswahlTabelle.innerHTML = ""; if (umkreisKreis) { map.removeLayer(umkreisKreis); umkreisKreis = null; } } }, "✕")),
     h("div", { class: "muted" }, `Auswertung in Zahlen: ${rows.length} Einträge. ${sortiert.map(([k, rs]) => `${KATEGORIEN[k]?.label || k} ${rs.length}`).join(" · ")}. Plätze Pflege ${plaetze("PFL", "plaetze") || "?"}, Kita ${plaetze("KIT", "plaetze") || "?"}, Schüler ${plaetze("SCH", "schuelerzahl") || "?"} (nur soweit erfasst).`),
-    h("div", { class: "tabellenbox" }, h("table", { class: "tbl" }, h("tr", {}, ...["Kategorie", "Name", "Art", "Anschrift", "Telefon", "km", "Prüfstatus"].map(x => h("th", {}, x))),
-      ...sortiert.flatMap(([k, rs]) => rs.map(r => h("tr", { style: "cursor:pointer", onclick: () => zeigePunkt(r) }, h("td", {}, KATEGORIEN[k]?.label), h("td", {}, r.name), h("td", {}, r.unterkategorie || r.art || ""), h("td", {}, [r.strasse, r.ort].filter(Boolean).join(", ")), h("td", {}, r.telefon || ""), h("td", {}, r._dist != null ? r._dist.toFixed(2) : ""), h("td", {}, r.pruefstatus || "")))))),
+    h("div", { class: "tabellenbox" }, h("table", { class: "tbl" }, h("tr", {}, ...["Kategorie", "Name", "Art", "Anschrift", "Telefon, E-Mail", "km", "Prüfstatus"].map(x => h("th", {}, x))),
+      ...sortiert.flatMap(([k, rs]) => rs.map(r => h("tr", { style: "cursor:pointer", onclick: () => zeigePunkt(r) }, h("td", {}, KATEGORIEN[k]?.label), h("td", {}, r.name), h("td", {}, r.unterkategorie || r.art || ""), h("td", {}, [r.strasse, r.ort].filter(Boolean).join(", ")), h("td", {}, kontaktEl(r, { leer: "" })), h("td", {}, r._dist != null ? r._dist.toFixed(2) : ""), h("td", {}, r.pruefstatus || "")))))),
     ohne.length ? h("div", { class: "muted", style: "margin-top:6px" }, `Ohne Kartenposition: ${ohne.map(r => r.name).join("; ")}`) : null));
 }
 

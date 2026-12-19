@@ -180,13 +180,13 @@ async function werteSchreiben(lage, t) {
 
 // ---------------------------------------------------------------- Einlagen ausführen
 async function meldung(lage, quelle, text, { verl = "unbestätigt", ags = null } = {}) {
-  const m = await speichern({ typ: "meldung", lageId: lage.id, zeit: jetzt(), quelle: `${quelle} (Übung)`, verlaesslichkeit: verl, inhalt: "ÜBUNG: " + text, ags, uebung: true });
+  const m = await speichern({ typ: "meldung", lageId: lage.id, zeit: jetzt(), quelle: `${quelle} (Übung)`, verlaesslichkeit: verl, inhalt: "ÜBUNG: " + text, ags: ags ? [].concat(ags) : [], uebung: true });
   await log(`ÜBUNG, Meldung von ${quelle}: ${text}`, { art: "Meldung", quelle: `${quelle} (Übung)`, lageId: lage.id, bezug: m.id });
   toast(`ÜBUNG · neue Meldung: ${quelle}`, "info", 7000);
   return m;
 }
 async function sysAufgabe(lage, einheit, p, quelle) {
-  const v = p.vorlage ? vorlage(p.vorlage) : vorlageErkennen(`${p.titel} ${p.text || ""}`), prio = p.prio || "2h";
+  const v = p.vorlage ? vorlage(p.vorlage) : vorlageErkennen(p.titel, p.text || ""), prio = p.prio || "2h";
   const a = { typ: "aufgabe", lageId: lage.id, nr: await naechsteAufgabenNr(lage.id), art: "Aufgabe", titel: p.titel, beschreibung: p.text || "", schutzziel: +p.sz || 4, prio,
     einheit, funktion: einheitVon(einheit)?.funktionen?.[0] || "", zustaendig: simName(einheit), erteiltVon: UL, erteilt: jetzt(), frist: new Date(Date.now() + (PRIO[prio]?.min || 120) * 60000).toISOString(),
     status: "Offen", sachstand: [], quelle, bezug: [], vorlage: v.id, schritte: schritteNeu(v), mengen: { ...mengenStandard(v), ...mengenAusText(v, p.titel) }, ort: p.ort || null, vonOrt: null, abhaengig: [], betrifft: [], chronik: [], simuliert: true, uebung: true };

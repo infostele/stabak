@@ -28,7 +28,7 @@ function pruefeRecht(a) {
 
 // Ältere Aufgaben (ohne Ablauf) bekommen Vorlage, Schritte, Mengen und Kosten. Ändert nur das Objekt.
 export function vorbereiten(a) {
-  if (!a.vorlage) a.vorlage = vorlageErkennen(`${a.titel} ${a.beschreibung || ""}`).id;
+  if (!a.vorlage) a.vorlage = vorlageErkennen(a.titel, a.beschreibung || "").id;
   const v = vorlage(a.vorlage);
   if (!Array.isArray(a.schritte) || !a.schritte.length) {
     a.schritte = schritteNeu(v);
@@ -123,7 +123,7 @@ export async function anlegen({ titel, beschreibung = "", prio = "2h", schutzzie
   if (!einheit) throw new Rechtefehler("Bitte zuerst oben rechts die eigene Stabseinheit festlegen.");
   if (!lageId) throw new Error("Keine Lage aktiv. Bitte zuerst eine Lage anlegen oder wählen.");
   if (!titel?.trim()) throw new Error("Bitte kurz eintragen, was zu tun ist.");
-  const v = vorlageId ? vorlage(vorlageId) : vorlageErkennen(`${titel} ${beschreibung}`);
+  const v = vorlageId ? vorlage(vorlageId) : vorlageErkennen(titel, quelle === "manuell" ? beschreibung : "")   // Begründungstexte aus Regelwerk und Musterplänen entscheiden nicht über den Ablauf;
   if (!PRIO[prio]) prio = "2h";
   if (!ort) ort = ortAusText(titel) || (quelle === "manuell" ? ortAusText(beschreibung) : null);   // fremde Begründungstexte nennen oft andere Orte
   const a = {
@@ -155,6 +155,15 @@ export async function schrittSetzen(a, schrittId, erledigt = true, notiz = "") {
   await speichern(a);
   await log(`Aufgabe #${a.nr} (${einheitName(einheitDer(a))}): ${erledigt ? "Schritt erledigt" : "Schritt zurückgenommen"}: ${s.titel}${notiz ? " – " + notiz : ""}`, { art: "Aufgabenschritt", bezug: a.id });
   return a;
+}
+
+// Unterpunkt eines Schritts abhaken (Merkhilfe im Ablaufplan). Ohne Eintrag in Chronik und Stabstagebuch,
+// damit die Chronik lesbar bleibt; der Haken selbst trägt Zeit und Namen.
+export async function unterpunktSetzen(a, schrittId, index, an = true) {
+  pruefeRecht(a); vorbereiten(a);
+  const liste = ((a.unter ||= {})[schrittId] ||= []);
+  liste[index] = an ? { zeit: jetzt(), von: ich() } : null;
+  await speichern(a); return a;
 }
 
 export async function schrittDazu(a, titel) {

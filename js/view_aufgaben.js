@@ -43,7 +43,7 @@ export async function render(container, opts = {}) {
       h("button", { class: "primaer", onclick: () => neueAufgabeDialog() }, meine ? `+ Aufgabe für ${einheitVon(meine)?.name || "meine Einheit"}` : "+ Aufgabe"),
       h("button", { onclick: () => anfrageDialog() }, "Anfrage an andere Einheit"),
       h("button", { class: "klein", title: "Tabelle als Datei", onclick: () => exportieren(sichtbar) }, "CSV"),
-      h("button", { class: "klein", onclick: () => window.print() }, "Drucken")),
+      h("button", { class: "klein", title: "Die angezeigten Aufgaben als PDF mit Wappen und Datum", onclick: async () => { const [D, P] = await Promise.all([import("./dokumente.js"), import("./pdf.js")]); P.pdfErstellen(D.aufgabenDok(sichtbar, zustand.umfang === "meine" && meine ? `Aufgaben der Einheit ${A.einheitName(meine)}` : "Aufgaben aller Einheiten")); } }, "PDF")),
     !meine ? h("div", { class: "warnung" }, "Sie haben noch keine Einheit festgelegt. Sie sehen alle Aufgaben, können aber keine anlegen oder bearbeiten. ", h("button", { class: "klein", onclick: () => window.stabsportal.profil() }, "Einheit festlegen")) : null,
     zustand.ansicht === "einheit" ? tafelEinheit(sichtbar, anfragen, meine) : zustand.ansicht === "status" ? tafelStatus(sichtbar, meine) : liste(sichtbar),
     !alleA.length ? h("div", { class: "leer" }, "Noch keine Aufgaben in dieser Lage. Aufgaben entstehen über „+ Aufgabe“, aus der Auswertung einer Meldung (Menü Lage) oder aus Anfragen.") : null);
@@ -60,7 +60,7 @@ function tafelEinheit(aufg, anfragen, meine) {
     const a = aufg.filter(x => A.einheitDer(x) === e.id), off = a.filter(A.offen), q = anfragen.filter(x => x.an === e.id);
     const kosten = a.reduce((s, x) => s + (x.istKosten ?? x.kosten?.netto ?? 0), 0);
     return h("div", { class: "spalte2" + (e.id === meine ? " meine" : ""), style: `--ef:${e.farbe}` },
-      h("div", { class: "spalte2-kopf", title: e.zweck }, h("div", { class: "sk-name" }, e.name, e.id === meine ? h("span", { class: "badge sk-ich" }, "meine Einheit") : null),
+      h("div", { class: "spalte2-kopf", title: e.zweck }, h("button", { class: "klein sk-pdf", title: `Alle Aufgaben, Ablaufpläne, Anfragen und Kosten der Einheit ${e.name} als PDF`, onclick: () => einheitPdf(e.id) }, "PDF"), h("div", { class: "sk-name" }, e.name, e.id === meine ? h("span", { class: "badge sk-ich" }, "meine Einheit") : null),
         h("div", { class: "sk-zahlen" }, `${off.length} offen`, off.filter(A.ueberfaellig).length ? h("span", { class: "ueberfaellig" }, ` · ${off.filter(A.ueberfaellig).length} überfällig`) : null, a.length - off.length ? ` · ${a.length - off.length} erledigt` : "", kosten ? ` · ${eur(kosten)}` : "")),
       q.length ? h("div", { class: "spalte2-anfragen", title: q.map(x => `F${x.nr} ${x.titel}`).join("\n") }, `${q.length} offene ${q.length === 1 ? "Anfrage" : "Anfragen"} an diese Einheit`) : null,
       h("div", { class: "spalte2-inhalt" }, ...a.map(x => aufgabeKarte(x, { mitEinheit: false })), !a.length ? h("div", { class: "muted spalte2-leer" }, zustand.status === "offen" ? "keine offenen Aufgaben" : "keine Aufgaben") : null),
@@ -100,6 +100,8 @@ function liste(aufg) {
         h("td", {}, PRIO[a.prio]?.label || a.prio), h("td", {}, a.schutzziel), h("td", {}, a.zustaendig || "–"), h("td", { style: "min-width:160px" }, a.ort?.name || "–"), h("td", { class: "re", style: "white-space:nowrap" }, eur(a.istKosten ?? a.kosten?.netto)),
         h("td", { style: "min-width:220px" }, hin.length ? hin.slice(0, 2).map(x => x.titel).join(" · ") : "")); }))));
 }
+
+async function einheitPdf(id) { const [D, P] = await Promise.all([import("./dokumente.js"), import("./pdf.js")]); P.pdfErstellen(await D.einheitDok(id)); }
 
 function exportieren(rows) {
   const out = rows.map(a => ({ Nr: a.nr, Aufgabe: a.titel, Einheit: A.einheitName(A.einheitDer(a)), Status: a.status, Ablauf: vorlage(a.vorlage).name, Stand: A.standKurz(a), Schritte: a.schritte.map(s => `${s.erledigt ? "[x]" : "[ ]"} ${s.titel}${s.erledigt ? " " + datumZeit(s.erledigt) : ""}`).join(" | "), Frist: datumZeit(a.frist), Angelegt: datumZeit(A.beginn(a)), Erledigt: datumZeit(a.erledigt), Bearbeiter: a.zustaendig || "", Schutzziel: a.schutzziel, Zeitfenster: PRIO[a.prio]?.label, Ort: a.ort?.name || "", Kosten_netto_geschaetzt: a.kosten?.netto ?? "", Kosten_netto_Rechnung: a.istKosten ?? "", Ergebnis: a.ergebnis || "", Beschreibung: a.beschreibung }));

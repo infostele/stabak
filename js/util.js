@@ -248,3 +248,21 @@ export function dauerText(von, bis = Date.now()) {
   if (st < 48) return `${st} h ${min % 60} min`;
   return `${Math.floor(st / 24)} Tage ${st % 24} h`;
 }
+
+// Kontaktangaben eines Datensatzes: Telefon, 24-Stunden-Nummer, Störungsnummer und E-Mail, soweit vorhanden.
+// kontaktText für Texte und PDF, kontaktEl für die Anzeige (Nummern und Adressen sind anklickbar).
+// Rufnummern aus offenen Verzeichnissen stehen teils als +49… oder verstümmelt als 049… ohne Trennzeichen da.
+// Gezeigt und gewählt wird die Inlandsform 0…; die Form 04926…/04927… wird nur umgesetzt, wenn dahinter eine Vorwahl des Kreises (026…, 027…) steht.
+export const telefonLesbar = w => String(w || "").trim().replace(/^(?:\+49|0049)\s?\(?0?\)?\s?(?=\d)/, "0").replace(/^049(?=2[67]\d{6,}$)/, "0");
+export function kontaktTeile(r) {
+  if (!r) return [];
+  const t = [], gesehen = new Set(), dazu = (art, wert, typ) => { const w = typ === "tel" ? telefonLesbar(wert) : String(wert || "").trim(); if (w && !gesehen.has(w)) { gesehen.add(w); t.push({ art, wert: w, typ }); } };
+  dazu("24 h", r.telefon_24h, "tel"); dazu("Störung", r.stoerungsnummer_24h, "tel"); dazu("Tel.", r.telefon || r.nummer, "tel"); dazu("E-Mail", r.funktions_email || r.email, "mail");
+  return t;
+}
+export const kontaktText = r => kontaktTeile(r).map(x => `${x.art} ${x.wert}`).join(" · ");
+export function kontaktEl(r, { leer = "Telefon: Lücke" } = {}) {
+  const t = kontaktTeile(r);
+  if (!t.length) return h("span", { class: "luecke" }, leer);
+  return h("span", { class: "kontaktzeile" }, ...t.map(x => h("span", {}, x.art === "Tel." || x.art === "E-Mail" ? "" : x.art + " ", h("a", { href: x.typ === "mail" ? "mailto:" + x.wert : "tel:" + x.wert.replace(/[^\d+]/g, ""), onclick: e => e.stopPropagation() }, x.wert))));
+}

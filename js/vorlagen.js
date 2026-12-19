@@ -3,6 +3,7 @@
 // (änderbar unter Stab › Kosten) und ersetzen kein Angebot.
 import { saetze } from "./kosten.js";
 import { norm } from "./util.js";
+import { zahl as planungswert, mitStatus as planungswertText } from "./planungswerte.js";
 
 const pos = (text, menge, einheit, satz) => ({ text, menge, einheit, satz, summe: Math.round(menge * satz * 100) / 100 });
 const zahl = v => { const n = parseFloat(String(v ?? "").replace(",", ".")); return isNaN(n) ? 0 : n; };
@@ -29,7 +30,7 @@ export const VORLAGEN = [
     kosten: m => zahl(m.fremd) > 0 ? [pos("Fremdkosten laut Eingabe", 1, "pauschal", zahl(m.fremd))] : [] },
 
   { id: "verpflegung", name: "Verpflegung sicherstellen", symbol: "🍲", einheit: "GESUND", lieferung: ["bestellt", "geliefert"],
-    erkennung: /verpfleg|essen|speisen|getraenk|mahlzeit|catering|kaltverpflegung|warmverpflegung|lunchpaket|trinkwasser fuer (einsatz|helfer)/,
+    erkennung: /verpfleg|\bessen\b|essensausgabe|mittagessen|abendessen|\bspeisen\b|getraenk|mahlzeit|catering|lunchpaket|trinkwasser fuer (einsatz|helfer)/,
     schritte: [["bedarf", "Bedarf ermittelt: Personenzahl, Ort, Uhrzeit, Besonderheiten", "Bedarf ermittelt"], ["angefragt", "Lieferant angefragt", "angefragt"], ["bestellt", "Speisen und Getränke bestellt", "bestellt"], ["unterwegs", "Lieferung unterwegs", "unterwegs"], ["geliefert", "Geliefert und ausgegeben", "geliefert"], ["abrechnung", "Lieferschein und Rechnung geprüft", "abgerechnet"]],
     felder: [
       { id: "personen", label: "Personen", typ: "zahl", std: 50 },
@@ -44,10 +45,10 @@ export const VORLAGEN = [
       if (zw && zahl(m.logistik)) out.push(pos(`Zuschlag Ausgabe und Logistik ${zahl(m.logistik)} %`, 1, "pauschal", zw * zahl(m.logistik) / 100));
       return out;
     },
-    merke: m => zahl(m.personen) ? `Trinkwasser zusätzlich einplanen: ${Math.round(zahl(m.personen) * 2.5)} bis ${Math.round(zahl(m.personen) * 3)} Liter je Tag (2,5 bis 3 Liter je Person).` : "" },
+    merke: m => zahl(m.personen) ? `Getränke zusätzlich einplanen: ${Math.round(zahl(m.personen) * planungswert("getraenk")).toLocaleString("de-DE")} Liter je Tag (${planungswertText("getraenk")}).` : "" },
 
   { id: "geraet", name: "Gerät oder Maschine mit Bediener", symbol: "🚜", einheit: "VERSORG", lieferung: ["zusage", "einsatz"],
-    erkennung: /bagger|radlader|kipper|kran|maschine|geraet|schneepflug|unimog|traktor|haecksler|pumpe|hubsteiger/,
+    erkennung: /bagger|radlader|kipper|\bkran\b|autokran|mobilkran|maschine|\bgeraete?s?\b|schneepflug|unimog|traktor|haecksler|pumpe|hubsteiger/,
     schritte: [["bedarf", "Bedarf festgelegt: was, wo, wie lange", "Bedarf festgelegt"], ["angefragt", "Unternehmen oder Einheit angefragt", "angefragt"], ["zusage", "Zusage liegt vor, Auftrag erteilt", "zugesagt"], ["unterwegs", "Gerät unterwegs", "unterwegs"], ["einsatz", "Gerät im Einsatz", "im Einsatz"], ["ende", "Einsatz beendet, Gerät zurück", "zurück"], ["abrechnung", "Stundenzettel und Rechnung geprüft", "abgerechnet"]],
     felder: [
       { id: "maschine", label: "Gerät", typ: "wahl", std: "grossbagger", optionen: s => s.maschinen.map(x => ({ id: x.id, name: `${x.name} (${x.satz} €/h)` })) },
@@ -178,9 +179,25 @@ export function brauchtAnfahrt(a) {
   return !((a.vorlage || "allgemein") === "allgemein" && a.ort?.ausText);
 }
 
-export function vorlageErkennen(text) {
-  const t = norm(text);
-  for (const id of RANG) { const v = vorlage(id); if (v.erkennung?.test(t)) return v; }
+// Der Titel sagt, was zu tun ist; er entscheidet über den Ablauf. Die Beschreibung zählt nur, wenn der Titel nichts ergibt
+// (Begründungen nennen oft Notstrom, Transport oder Verpflegung, ohne dass die Aufgabe davon handelt).
+// Bei mehreren Treffern gilt das Stichwort, das im Titel zuerst steht. Wer nur klären, ermitteln oder jemanden verständigen soll,
+// bekommt keinen Ablauf mit Bestellung und Kostenschätzung.
+const MIT_BESTELLUNG = new Set(["verpflegung", "geraet", "raeumen", "personal", "unterkunft", "transport", "material", "notstrom", "sperrung"]);
+const NUR_KLAEREN = /\b(klaeren|ermitteln|auflisten|pruefen|abstimmen|benennen|feststellen|abgrenzen|erfragen|sichern|melden|umplanen)\b/;
+const VERANLASSEN = /\b(bestellen|bestellt|beauftragen|anfordern|beschaffen|einrichten|oeffnen|aufbauen|liefern|lieferung|bereitstellen|besorgen|organisieren|sicherstellen|freiraeumen|beseitigen|vorbereiten|ausschildern|in betrieb nehmen)\b/;
+const KONTAKT = /\b(anrufen|verstaendigen|unterrichten|einbinden|vorwarnen|voranfragen|informieren|hinweisen|kontaktieren|benachrichtigen|abfragen|erreichen)\b/;
+const OEFFENTLICH = /bevoelkerung|presse|oeffentlich|buerger|medien|durchsage|warnung|verhaltenshinweis/;
+function erkenneIn(t) {
+  const treffer = RANG.map((id, rang) => { const v = vorlage(id), m = v.erkennung?.exec(t); return m ? { v, pos: m.index, rang } : null; }).filter(Boolean).sort((a, b) => a.pos - b.pos || a.rang - b.rang);
+  const veranlassen = VERANLASSEN.test(t);
+  if (veranlassen) { const x = treffer.find(x => MIT_BESTELLUNG.has(x.v.id)); if (x) return x.v; }   // „Caterer anrufen und 80 Essen bestellen“ ist eine Bestellung
+  if (KONTAKT.test(t) && !OEFFENTLICH.test(t) && !veranlassen) return vorlage("einrichtung");
+  const nurKlaeren = NUR_KLAEREN.test(t) && !veranlassen;
+  return treffer.find(x => !(nurKlaeren && MIT_BESTELLUNG.has(x.v.id)))?.v || null;
+}
+export function vorlageErkennen(text, beschreibung = "") {
+  for (const t of [norm(text), norm(beschreibung)]) { const v = t && erkenneIn(t); if (v) return v; }
   return VORLAGEN[0];
 }
 
@@ -189,8 +206,8 @@ export function mengenStandard(v) { return Object.fromEntries(v.felder.map(f => 
 // Mengen aus dem Aufgabentext lesen ("Verpflegung für 80 Einsatzkräfte", "für drei Tage"), soweit der Ablauf das Feld kennt
 export function mengenAusText(v, text) {
   const m = {}, t = String(text || ""), hat = id => v.felder.some(f => f.id === id);
-  const pers = t.match(/(\d{1,5})\s*(?:Einsatzkräfte|Kräfte|Personen|Bewohner\w*|Menschen|Helfer\w*|Reisende|Patienten|Kinder|Betroffene|Gäste|Portionen)/i);
-  if (pers && hat("personen")) m.personen = +pers[1];
+  const pers = t.match(/(\d{1,3}(?:\.\d{3})+|\d{1,5})\s*(?:Einsatzkräfte|Kräfte|Personen|Bewohner\w*|Menschen|Helfer\w*|Reisende|Patienten|Kinder|Betroffene|Gäste|Portionen|Plätze)/i);
+  if (pers && hat("personen")) m.personen = +pers[1].replace(/\./g, "");
   const zahlwort = { zwei: 2, drei: 3, vier: 4, fünf: 5 };
   const tage = t.match(/(\d{1,2}|zwei|drei|vier|fünf)\s*Tage/i);
   if (tage && hat("tage")) m.tage = +tage[1] || zahlwort[tage[1].toLowerCase()] || 1;

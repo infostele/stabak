@@ -274,14 +274,14 @@ export function kurzprofil(ags) {
     krh: in_("KRH"), ges: in_("GES"), dialyse: in_("GES").filter(r => /dialyse/i.test(r.name + r.art + r.fachrichtung)),
     unterkuenfte: in_("UNT"), fw, anl: in_("ANL"), tnk: in_("TNK"), ris: in_("RIS"),
     ver: in_("VER"), netzStrom: g._netz,
-    ob: ob ? `${ob.name_amtstraeger || ob.name} (${ob.funktion || ob.unterkategorie})${ob.telefon ? ", " + ob.telefon : ""}` : null,
+    ob: ob ? `${ob.name_amtstraeger || ob.name} (${ob.funktion || ob.unterkategorie})${ob.telefon ? ", " + ob.telefon : ""}${ob.funktions_email ? ", " + ob.funktions_email : ""}` : null,
     profilText: DB.profile[ags] || null,
   };
 }
 
 export function eintragText(r) {
   const k = KATEGORIEN[r._kat]?.label || r._kat;
-  const teile = [r.name, r.unterkategorie || r.art, [r.strasse, [r.plz, r.ort].filter(Boolean).join(" ")].filter(Boolean).join(", "), r.telefon && "Tel. " + r.telefon, r.telefon_24h && "24h " + r.telefon_24h];
+  const teile = [r.name, r.unterkategorie || r.art, [r.strasse, [r.plz, r.ort].filter(Boolean).join(" ")].filter(Boolean).join(", "), r.telefon && "Tel. " + r.telefon, r.telefon_24h && "24h " + r.telefon_24h, r.stoerungsnummer_24h && "Störung " + r.stoerungsnummer_24h, r.funktions_email && "E-Mail " + r.funktions_email];
   return `${teile.filter(Boolean).join(" · ")} [${k}, ${r.kennung || ""}, ${r.pruefstatus || "ohne Prüfstatus"}]`;
 }
 
