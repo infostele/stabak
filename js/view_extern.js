@@ -1,5 +1,5 @@
 // Externe Lage: amtliche Daten auf Knopfdruck, Speicherung mit Zeitstempel, Hochwasserszenarien
-import { anhaengen } from "./util.js";
+import { anhaengen, eintragLink } from "./util.js";
 import { h, datumZeit, alterText, alterMin, toast, isoLokal } from "./util.js";
 import { alle, speichern, einstellung } from "./store.js";
 import * as live from "./live.js";
@@ -143,11 +143,13 @@ function szenarioKarte(rec) {
   const liste = h("div");
   const zeige = sz => {
     liste.innerHTML = "";
-    const rows = hw.filter(r => sz === "HQ10" ? /HQ10\b/.test(r.betroffen_ab) : sz === "HQ100" ? /HQ10\b|HQ100/.test(r.betroffen_ab) : true);
+    // Einrichtungen, die nur neben der Fläche liegen, zählen nicht als „in der Gefahrenfläche“
+    const rows = hw.filter(r => sz === "HQ10" ? /^HQ10\b/.test(r.betroffen_ab) : sz === "HQ100" ? /^HQ10\b|^HQ100/.test(r.betroffen_ab) : /^HQ/.test(r.betroffen_ab));
+    const nah = sz === "HQ10" || sz === "HQ100" ? 0 : hw.filter(r => /neben/.test(r.betroffen_ab)).length;
     const gr = {}; rows.forEach(r => (gr[r.kategorie] ||= []).push(r));
-    liste.append(h("div", { class: "muted" }, `${rows.length} Einrichtungen der Datenbasis liegen bei ${sz} in der Gefahrenfläche (Auswertung 07_Auswertungen, Hochwassergefahrenkarten RLP 2025).`),
+    liste.append(h("div", { class: "muted" }, `${rows.length} Einrichtungen der Datenbasis liegen bei ${sz} in der Gefahrenfläche (Auswertung 07_Auswertungen, Hochwassergefahrenkarten RLP 2025).${nah ? ` Weitere ${nah} liegen bis etwa 50 m neben der Fläche des extremen Hochwassers und sind hier nicht aufgeführt.` : ""}`),
       ...Object.entries(gr).sort((a, b) => (KATEGORIEN[a[0]]?.schutz || 9) - (KATEGORIEN[b[0]]?.schutz || 9)).map(([k, rs]) => h("details", { open: ["PFL", "KRH", "KIT", "SCH"].includes(k) },
-        h("summary", {}, `${KATEGORIEN[k]?.label || k}: ${rs.length}`), h("ul", { style: "font-size:16px" }, ...rs.map(r => h("li", {}, `${r.name}, ${r.strasse || ""}, ${r.ortsgemeinde} – ab ${r.betroffen_ab}${r.im_gesetzlichen_uesg === "ja" ? ", im gesetzlichen Überschwemmungsgebiet" : ""}`))))));
+        h("summary", {}, `${KATEGORIEN[k]?.label || k}: ${rs.length}`), h("ul", { style: "font-size:16px" }, ...rs.map(r => h("li", {}, eintragLink(r), `, ${r.strasse || ""}, ${r.ortsgemeinde} – ab ${r.betroffen_ab}${r.im_gesetzlichen_uesg === "ja" ? ", im gesetzlichen Überschwemmungsgebiet" : ""}`))))));
   };
   return h("div", { class: "karte" },
     h("h3", { style: "margin-top:0" }, "Hochwasserszenarien Sieg und Gefahrenkarten"),

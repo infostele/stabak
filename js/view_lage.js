@@ -1,5 +1,5 @@
 // Lage: Lagebild, Meldungen erfassen, Auswertung, Aufgaben übernehmen, Texte
-import { h, esc, datumZeit, isoLokal, toast, md, zeit, sprachKnopf, klapp } from "./util.js";
+import { h, esc, datumZeit, isoLokal, toast, md, zeit, sprachKnopf, klapp, eintragLink, blattLink } from "./util.js";
 import { alle, speichern, einstellung } from "./store.js";
 import { DB, KATEGORIEN, eintragText } from "./datenbasis.js";
 import { auswerten, SCHUTZZIELE, PRIO } from "./analyse.js";
@@ -160,7 +160,7 @@ function notrufKarte() {
   const n = (DB.kat.NOT || []).filter(r => r.nummer || r.telefon).slice(0, 12);
   return h("div", { class: "karte" }, h("h3", { style: "margin-top:0" }, "Notrufe"),
     h("div", { class: "alarm", style: "margin:0 0 8px" }, "Bei akuter Gefahr für Menschen: Notruf 112 (Feuerwehr, Rettungsdienst) oder 110 (Polizei)."),
-    n.length ? h("table", { class: "tbl" }, ...n.map(r => h("tr", {}, h("td", {}, r.name), h("td", { style: "white-space:nowrap;font-weight:600" }, r.nummer || r.telefon)))) : h("div", { class: "muted" }, "Notrufdatei der Datenbasis nicht geladen."));
+    n.length ? h("table", { class: "tbl" }, ...n.map(r => h("tr", {}, h("td", {}, eintragLink(r)), h("td", { style: "white-space:nowrap;font-weight:600" }, r.nummer || r.telefon)))) : h("div", { class: "muted" }, "Notrufdatei der Datenbasis nicht geladen."));
 }
 
 // ---------- Anzeige der Auswertung ----------
@@ -205,7 +205,7 @@ async function zeigeAuswertung(a) {
 
     r.betroffen.gemeinden.length ? klapp(`Betroffene Gemeinden (${r.betroffen.gemeinden.length})`, false,
       h("table", { class: "tbl" }, h("tr", {}, ...["Gemeinde", "VG", "Einwohner", "über 80 (geschätzt)", "Ortsbürgermeister", "Strom-Netzbetreiber (MaStR-Ableitung)"].map(x => h("th", {}, x))),
-        ...r.betroffen.gemeinden.map(g => h("tr", {}, h("td", {}, g.name), h("td", {}, g.vg), h("td", {}, g.einwohner?.toLocaleString("de-DE")), h("td", {}, g.ue80 || "–"), h("td", {}, g.ob || "Lücke"), h("td", {}, (g.netz || "Lücke").replace(/ \(SNB\d+\)/, "")))))) : h("div", { class: "warnung" }, "Kein Ort erkannt. Gemeinden unter „Weitere Angaben“ wählen oder im Text nennen."),
+        ...r.betroffen.gemeinden.map(g => h("tr", {}, h("td", {}, g.ags ? blattLink("g/" + g.ags, g.name, "Ortsblatt öffnen (DIN A4, auch als PDF)") : g.name), h("td", {}, g.vg), h("td", {}, g.einwohner?.toLocaleString("de-DE")), h("td", {}, g.ue80 || "–"), h("td", {}, g.ob || "Lücke"), h("td", {}, (g.netz || "Lücke").replace(/ \(SNB\d+\)/, "")))))) : h("div", { class: "warnung" }, "Kein Ort erkannt. Gemeinden unter „Weitere Angaben“ wählen oder im Text nennen."),
 
     klapp(`Aufgabenvorschläge (${r.aufgaben.length}) nach Schutzziel und Zeitfenster`, true,
     h("div", { class: "hinweis" }, A.meineEinheit() ? `Vorschläge für Ihre Einheit (${A.einheitName(A.meineEinheit())}) werden Ihre Aufgaben. Vorschläge für andere Einheiten gehen als Anfrage an diese Einheit; sie nimmt an oder lehnt ab. So legt niemand Aufgaben für andere an.` : "Bitte zuerst oben rechts Name und Einheit festlegen. Dann werden Vorschläge für Ihre Einheit zu Aufgaben, die übrigen gehen als Anfrage an die zuständige Einheit."),
@@ -239,7 +239,7 @@ async function zeigeAuswertung(a) {
     ressourcenTabelle(r.ressourcen)),
 
     klapp("Anlaufstellen, Schwellen, Selbstprüfung", false, h("div", { class: "raster r2" },
-      h("div", {}, h("h3", {}, "Anlaufstellen"), r.anlaufstellen.length ? h("ul", {}, ...r.anlaufstellen.map(x => h("li", {}, `${x.name}, ${x.strasse || ""} ${x.ort || ""}${x.besetzung ? " (" + x.besetzung + ")" : ""}`))) : h("div", { class: "muted" }, "Keine erfasst (Lücke).")),
+      h("div", {}, h("h3", {}, "Anlaufstellen"), r.anlaufstellen.length ? h("ul", {}, ...r.anlaufstellen.map(x => h("li", {}, eintragLink(x), `, ${x.strasse || ""} ${x.ort || ""}${x.besetzung ? " (" + x.besetzung + ")" : ""}`))) : h("div", { class: "muted" }, "Keine erfasst (Lücke).")),
       h("div", {}, h("h3", {}, "Zu beobachtende Schwellen"), h("ul", {}, ...r.schwellen.map(s => h("li", {}, s))))),
     h("h3", {}, "Selbstprüfung"), h("ul", {}, ...r.selbstpruefung.map(s => h("li", {}, s)))),
     kiVerfuegbar() ? h("button", { class: "primaer", onclick: async () => { const m = (await alle("meldung", aktiveLageId())).find(x => x.id === a.meldungId); if (m) kiAuswertung(m, await aktiveLage()); } }, "Mit KI vertiefen") : h("div", { class: "hinweis" }, "Für eine vertiefte, frei formulierte Analyse die KI in den Einstellungen einrichten."),
@@ -265,7 +265,7 @@ function ressourcenTabelle(res) {
   return h("div", {}, ...Object.entries(namen).filter(([k]) => res[k]?.length).map(([k, n]) => h("details", { open: k === "bagger" },
     h("summary", {}, `${n} (${res[k].length})`),
     h("table", { class: "tbl" }, h("tr", {}, ...["Unternehmen", "Ort", "Telefon, E-Mail", "Art", "km"].map(x => h("th", {}, x))),
-      ...res[k].map(r => h("tr", {}, h("td", {}, r.name), h("td", {}, r.ortsgemeinde || r.ort), h("td", {}, kontaktEl(r, { leer: "–" })), h("td", {}, r.ressourcenart || r.branche), h("td", {}, r._dist < 90 ? r._dist.toFixed(1) : "–")))))));
+      ...res[k].map(r => h("tr", {}, h("td", {}, eintragLink(r)), h("td", {}, r.ortsgemeinde || r.ort), h("td", {}, kontaktEl(r, { leer: "–" })), h("td", {}, r.ressourcenart || r.branche), h("td", {}, r._dist < 90 ? r._dist.toFixed(1) : "–")))))));
 }
 
 function vorschlagListe(vs, a) {

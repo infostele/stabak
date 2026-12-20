@@ -1,8 +1,8 @@
 // Karteikarte für einen Eintrag der Datenbasis (POI): Reiter Stammdaten, Kapazität und Betrieb,
 // Lage und Gefährdung, Quelle. Wird auf der Karte in einer Seitenleiste gezeigt, damit bei 100 % Zoom
 // immer alles sichtbar bleibt (scrollt innerhalb der Leiste).
-import { h, datumZeit, distKm } from "./util.js";
-import { DB, KATEGORIEN, imUmkreis } from "./datenbasis.js";
+import { h, datumZeit, distKm, blattRef, blattLink, eintragLink } from "./util.js";
+import { DB, KATEGORIEN, imUmkreis, hqLage } from "./datenbasis.js";
 import { alle } from "./store.js";
 import { aktiveLageId } from "./lagebuch.js";
 import { TIEFEN_EBENEN, tiefeText } from "./live.js";
@@ -49,20 +49,20 @@ export function karteikarte(r, { onSchliessen = null, aktionen = [] } = {}) {
       zeile("Art", r.unterkategorie || r.art || r.schulart),
       zeile("Anschrift", anschrift || h("span", { class: "luecke" }, "Lücke: Anschrift nicht erfasst")),
       zeile("Ortsteil", r.ortsteil),
-      zeile("Gemeinde", `${r.ortsgemeinde || ""}${r.verbandsgemeinde ? " (VG " + r.verbandsgemeinde + ")" : ""}`),
+      zeile("Gemeinde", r.ortsgemeinde || r.verbandsgemeinde ? h("span", {}, r.ags && r.ortsgemeinde ? blattLink("g/" + r.ags, r.ortsgemeinde, "Ortsblatt öffnen (DIN A4, auch als PDF)") : r.ortsgemeinde || "", r.verbandsgemeinde ? " (VG " + r.verbandsgemeinde + ")" : "") : null),
       zeile("Telefon", r.telefon ? h("a", { href: "tel:" + r.telefon.replace(/[^\d+]/g, "") }, r.telefon) : h("span", { class: "luecke" }, "nicht erfasst")),
       zeile("24 h erreichbar", r.telefon_24h || r.stoerungsnummer_24h),
       zeile("E-Mail", r.funktions_email ? h("a", { href: "mailto:" + r.funktions_email }, r.funktions_email) : null),
       zeile("Internet", r.internet ? h("a", { href: r.internet, target: "_blank", rel: "noopener" }, r.internet.replace(/^https?:\/\//, "").slice(0, 45)) : null),
       zeile("Träger / Betreiber", r.traeger_betreiber || r.traeger || r.unternehmen),
       zeile("Verantwortlich", r.leitung || r.name_amtstraeger ? `${r.name_amtstraeger || r.leitung}${r.funktion ? " (" + r.funktion + ")" : ""}` : h("span", { class: "luecke" }, `nicht erfasst (Leitung beim ${/KIT|SCH/.test(r._kat) ? "Träger bzw. Schulamt" : "Betreiber"} erfragen)`)),
-      zeile("Ortsbürgermeister/in", ob ? `${ob.name_amtstraeger || ob.name}${ob.telefon ? ", " + ob.telefon : ""}` : null),
-      zeile("Bürgermeister/in VG", vg ? `${vg.name_amtstraeger || vg.name}${vg.telefon ? ", " + vg.telefon : ""}` : null),
+      zeile("Ortsbürgermeister/in", ob ? h("span", {}, eintragLink(ob, ob.name_amtstraeger || ob.name), ob.telefon ? ", " + ob.telefon : "") : null),
+      zeile("Bürgermeister/in VG", vg ? h("span", {}, eintragLink(vg, vg.name_amtstraeger || vg.name), vg.telefon ? ", " + vg.telefon : "") : null),
       zeile("Zuständig im Stab", einheit ? `${einheit.name}${r.zustaendige_stabsfunktion ? " (" + r.zustaendige_stabsfunktion + ")" : ""}` : r.zustaendige_stabsfunktion)),
     () => {
       const felder = Object.keys(r).filter(f => !f.startsWith("_") && !STAMM.has(f) && !QUELLE.has(f) && !leer(r[f]));
       const box = h("div", {}, tabelle(...felder.map(f => zeile(lbl(f), r[f] + (f === "personenkapazitaet" && r.kapazitaet_rechenweg ? ` (${r.kapazitaet_rechenweg})` : "") + (f === "betten" && r.betten_quelle ? ` (${r.betten_quelle})` : "")))));
-      if (r.luecken) box.append(h("div", { class: "luecke", style: "margin-top:8px" }, "Noch offen (Lücken): " + r.luecken));
+      if (r.luecken) box.append(h("div", { class: "luecke", style: "margin-top:8px" }, "Noch offen (Lücken): " + String(r.luecken).split(/\s*[;,]\s*/).filter(Boolean).map(f => /^[a-z0-9_]+$/.test(f) ? lbl(f) : f).join(", ")));
       // Belegung in der aktiven Lage
       const lageId = aktiveLageId();
       if (lageId) alle("kapazitaet", lageId).then(ks => { const kp = ks.find(x => x.kennung === r.kennung || x.name === r.name); if (kp) box.prepend(h("div", { class: kp.status === "voll" ? "warnung" : "ok" }, `In dieser Lage: ${kp.status}, belegt ${kp.belegt || 0} von ${kp.plaetze || "?"} Plätzen${kp.leitung ? ", Leitung " + kp.leitung : ""}`)); });
@@ -73,7 +73,7 @@ export function karteikarte(r, { onSchliessen = null, aktionen = [] } = {}) {
       const wt = (DB.auswertungen?.Wassertiefen_Einrichtungen || []).find(x => x.kennung === r.kennung);
       const hq = (DB.auswertungen?.Einrichtungen_in_Hochwassergefahrenflaechen || []).find(x => x.kennung === r.kennung);
       box.append(h("h4", {}, "Hochwasser und Starkregen"),
-        tabelle(zeile("In Hochwassergefahrenfläche", hq ? `ja, ab ${hq.hq_stufe || hq.stufe || hq.betroffen_ab || "?"}` : "nein bzw. nicht ausgewertet"),
+        tabelle(zeile("In Hochwassergefahrenfläche", hqLage(hq).text),
           ...(wt ? TIEFEN_EBENEN.filter(e => !leer(wt[e.k])).map(e => zeile("Wassertiefe " + e.n, tiefeText(+wt[e.k]))) : [zeile("Wassertiefen", "nicht vorberechnet (Abfrage über Knopf)")])));
       if (r._lat != null) {
         const nah = (kat, n) => imUmkreis(r._lat, r._lon, 25, [kat]).filter(x => x.kennung !== r.kennung).slice(0, n);
@@ -102,7 +102,7 @@ export function karteikarte(r, { onSchliessen = null, aktionen = [] } = {}) {
       onSchliessen ? h("button", { class: "kk-zu", title: "Schließen", onclick: onSchliessen }, "×") : null),
     h("div", { class: "kk-reiter" }, ...knoepfe),
     inhalt,
-    h("div", { class: "kk-aktionen" }, ...aktionen, h("button", { class: "klein kk-pdf", title: "Alle Angaben zu dieser Einrichtung als PDF mit Wappen und Datum", onclick: async () => { const [{ poiDok }, P] = await Promise.all([import("./dokumente.js"), import("./pdf.js")]); P.pdfErstellen(await poiDok(r)); } }, "PDF")));
+    h("div", { class: "kk-aktionen" }, ...aktionen, blattRef(r) ? h("a", { class: "blattlink knopf klein primaer-rand", href: "#blatt/" + blattRef(r), "data-blatt": blattRef(r), title: "Alle Angaben auf einem Blatt DIN A4 mit Kreiswappen, auch als HTML-Datei und PDF" }, "Datenblatt") : null, h("button", { class: "klein kk-pdf", title: "Alle Angaben zu dieser Einrichtung als PDF mit Wappen und Datum", onclick: async () => { const [{ poiDok }, P] = await Promise.all([import("./dokumente.js"), import("./pdf.js")]); P.pdfErstellen(await poiDok(r)); } }, "PDF")));
 }
 
 // Liegt ein Punkt in einem Lagekarten-Eintrag (Fläche, Kasten, Kreis, Ellipse; Linien: 150 m Puffer)?

@@ -1,7 +1,7 @@
 // Fachkacheln für den Arbeitsplatz: Jede Einheit sieht zuerst die Grundinformationen, die sie für ihre Aufgabe braucht.
 // Die Leitung erhält den Gesamtüberblick, die Lage den Meldungseingang, die Presse die Veröffentlichungen usw.
 // Jede Fachkachel lässt sich über „Ansicht anpassen“ auch an jedem anderen Platz einblenden.
-import { h, datumZeit, zeit as uhr, dauerText, kontaktEl, anhaengen } from "./util.js";
+import { h, datumZeit, zeit as uhr, dauerText, kontaktEl, anhaengen, eintragLink, blattLink } from "./util.js";
 import { alle } from "./store.js";
 import { DB, KATEGORIEN, inGemeinden, gemeindeVonPunkt, orteErkennen, gemeinde } from "./datenbasis.js";
 import { EINHEITEN, einheitVon } from "./analyse.js";
@@ -9,14 +9,13 @@ import * as A from "./aufgabe.js";
 import { aufgabeOeffnen, einheitBadge } from "./aufgabe_fenster.js";
 import { aktuell } from "./auswirkungen.js";
 import { eur } from "./vorlagen.js";
-import { karteikarteFenster } from "./karteikarte.js";
 
 const leer = t => h("div", { class: "muted kachel-leer" }, t);
 const zeige = (seite, opts) => window.stabsportal.zeige(seite, opts);
 const knopf = (t, fn, cls = "klein") => h("button", { class: cls, onclick: fn }, t);
 const tabelle = (kopf, zeilen) => h("div", { class: "tabellenbox" }, h("table", { class: "tbl" }, h("thead", {}, h("tr", {}, ...kopf.map(x => h("th", {}, x)))), h("tbody", {}, ...zeilen)));
 const kennzahlen = liste => h("div", { class: "kennzahlen" }, ...liste.filter(Boolean).map(([w, n, cls]) => h("div", { class: "kennzahl " + (cls || "") }, h("div", { class: "kw" }, w), h("div", { class: "kn" }, n))));
-const poi = r => h("a", { href: "#", onclick: e => { e.preventDefault(); karteikarteFenster(r); } }, r.name);
+const poi = r => eintragLink(r);
 
 // Zusätzliche Daten der Lage für die Fachkacheln
 export async function fachDaten(lageId) {
@@ -151,7 +150,7 @@ function gebiet(k, d, f) {
   const ew = a => +(bev(a).einwohner || gemeinde(a)?.einwohner || 0);
   k.append(kennzahlen([[g.length, g.length === 1 ? "Gemeinde betroffen" : "Gemeinden betroffen"], [g.reduce((s, x) => s + ew(x.ags), 0).toLocaleString("de-DE"), "Einwohner in diesen Gemeinden"], [g.reduce((s, x) => s + schutz(x.ags), 0), "Heime, Kliniken, Kitas, Schulen"]]));
   k.append(tabelle(["Gemeinde", "Verbandsgemeinde", "Einwohner", "80 Jahre und älter", "schutzbedürftige Einrichtungen", "erkannt aus"], g.map(x => { const b = bev(x.ags), gm = gemeinde(x.ags);
-    return h("tr", { style: "cursor:pointer", onclick: () => zeige("karte", { ags: x.ags }) }, h("td", {}, h("b", {}, x.name)), h("td", {}, gm?.vg_name || gm?.verbandsgemeinde || ""), h("td", { class: "re" }, ew(x.ags) ? ew(x.ags).toLocaleString("de-DE") : "–"), h("td", { class: "re" }, b.anteil_80plus ? String(b.anteil_80plus).replace(".", ",") + " %" : "–"), h("td", { class: "re" }, schutz(x.ags)), h("td", { class: "muted" }, x.woher.join(", "))); })));
+    return h("tr", { style: "cursor:pointer", onclick: () => zeige("karte", { ags: x.ags }) }, h("td", {}, h("b", {}, blattLink("g/" + x.ags, x.name, "Ortsblatt öffnen (DIN A4, auch als PDF)"))), h("td", {}, gm?.vg_name || gm?.verbandsgemeinde || ""), h("td", { class: "re" }, ew(x.ags) ? ew(x.ags).toLocaleString("de-DE") : "–"), h("td", { class: "re" }, b.anteil_80plus ? String(b.anteil_80plus).replace(".", ",") + " %" : "–"), h("td", { class: "re" }, schutz(x.ags)), h("td", { class: "muted" }, x.woher.join(", "))); })));
   k.append(h("div", { class: "muted" }, "Das Gebiet ergibt sich aus Meldungen, Orten der Aufgaben, der Lagekarte und dem Titel der Lage. Ganze Gemeinden, nicht die tatsächlich betroffene Fläche."));
 }
 
@@ -180,7 +179,7 @@ function schutz(k, d, f) {
 function unterkunft(k, d, f) {
   const g = lageGebiet(d, f), offen = f.kap.filter(x => x.status !== "geschlossen");
   k.append(kennzahlen([[offen.length, "geöffnete oder vorbereitete Unterkünfte"], [offen.reduce((s, x) => s + (+x.plaetze || 0), 0), "Plätze"], [f.kap.reduce((s, x) => s + (+x.belegt || 0), 0), "belegt"]]));
-  if (offen.length) k.append(tabelle(["Unterkunft", "Status", "belegt / Plätze", "Leitung vor Ort"], offen.map(x => h("tr", { style: "cursor:pointer", onclick: () => zeige("stabsbetrieb", { teil: "unterkuenfte" }) }, h("td", {}, h("b", {}, x.name), h("div", { class: "muted" }, x.ort || "")), h("td", {}, x.status), h("td", { class: "re" }, `${x.belegt || 0} / ${x.plaetze || "?"}`), h("td", {}, [x.leitung, x.telefon].filter(Boolean).join(", ") || h("span", { class: "luecke" }, "offen"))))));
+  if (offen.length) k.append(tabelle(["Unterkunft", "Status", "belegt / Plätze", "Leitung vor Ort"], offen.map(x => h("tr", { style: "cursor:pointer", onclick: () => zeige("stabsbetrieb", { teil: "unterkuenfte" }) }, h("td", {}, h("b", {}, x.kennung ? blattLink("e/" + encodeURIComponent(x.kennung), x.name) : x.name), h("div", { class: "muted" }, x.ort || "")), h("td", {}, x.status), h("td", { class: "re" }, `${x.belegt || 0} / ${x.plaetze || "?"}`), h("td", {}, [x.leitung, x.telefon].filter(Boolean).join(", ") || h("span", { class: "luecke" }, "offen"))))));
   if (g.length && DB.geladen) {
     const hq = new Set((DB.auswertungen?.Einrichtungen_in_Hochwassergefahrenflaechen || []).map(x => x.kennung));
     const moegl = inGemeinden(g.map(x => x.ags), ["UNT"]).filter(r => parseInt(r.personenkapazitaet) > 0 && !hq.has(r.kennung) && !f.kap.some(x => x.kennung === r.kennung || x.name === r.name)).sort((a, b) => parseInt(b.personenkapazitaet) - parseInt(a.personenkapazitaet)).slice(0, 8);
@@ -199,7 +198,7 @@ function versorger(k, d, f) {
   if (!liste.length) { k.append(leer("Für das Gebiet ist kein Versorger mit Rufnummer erfasst (Lücke).")); return; }
   k.append(tabelle(["Sparte", "Unternehmen", "Störung 24 h, Telefon, E-Mail", "Prüfstatus"], liste.slice(0, 30).map(r => h("tr", {}, h("td", {}, r.sparte || r.unterkategorie || ""), h("td", {}, poi({ ...r, name: r.unternehmen || r.traeger_betreiber || r.name })), h("td", {}, kontaktEl(r)), h("td", { class: "muted" }, r.pruefstatus || "")))));
   const tnk = inGemeinden([...set], ["TNK"]);
-  if (tnk.length) k.append(h("div", { class: "muted", style: "margin-top:6px" }, `Tankstellen im Gebiet: ${tnk.map(r => r.name).slice(0, 8).join("; ")}${tnk.length > 8 ? " …" : ""}`));
+  if (tnk.length) k.append(h("div", { class: "muted", style: "margin-top:6px" }, "Tankstellen im Gebiet: ", ...tnk.slice(0, 8).flatMap((r, i) => [i ? "; " : "", eintragLink(r)]), tnk.length > 8 ? " …" : ""));
 }
 
 // ---------------------------------------------------------------- Umwelt

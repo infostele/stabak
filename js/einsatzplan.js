@@ -297,16 +297,16 @@ export async function planErstellen(e, { stufe = "hq100", tage = 2, einsatzkraef
 
   // ---------------- Kräfte und Einheiten
   const fwOrt = (DB.kat.FW || []).filter(imGebiet), fwVg = e.kreis ? [] : (DB.kat.FW || []).filter(r => !imGebiet(r) && vgNamen.includes(r.verbandsgemeinde));
-  const fwZeile = r => ({ name: r.name, ort: r.ortsgemeinde || r.ort || "", art: r.unterkategorie || "", fahrzeuge: r.fahrzeuge || "", telefon: tel(r), email: mail(r), gefahr: gefahrText(r) });
+  const fwZeile = r => ({ kennung: r.kennung, name: r.name, ort: r.ortsgemeinde || r.ort || "", art: r.unterkategorie || "", fahrzeuge: r.fahrzeuge || "", telefon: tel(r), email: mail(r), gefahr: gefahrText(r) });
   const feuerwehr = { imGebiet: fwOrt.map(fwZeile), weitere: fwVg.map(fwZeile) };
   if (!fwOrt.length && !e.kreis) luecke("Feuerwehr: In den betroffenen Gemeinden ist keine Einheit erfasst. Zuständig ist die Feuerwehr der Verbandsgemeinde.");
   const ohneFz = [...fwOrt, ...fwVg].filter(r => !r.fahrzeuge).length; if (ohneFz) luecke(`Feuerwehr: Bei ${mz(ohneFz, "Einheit", "Einheiten")} sind die Fahrzeuge nicht erfasst (bei den Wehrleitungen anfordern).`);
   const katalogThw = DB.extra?.HIO_thw_einheitenkatalog || [];
   const thw = (THW[e.art] || []).map(re => katalogThw.find(k => re.test(k.einheit || ""))).filter(Boolean).map(k => ({ einheit: k.einheit, aufgaben: /^wie Typ A/.test(k.aufgaben || "") ? (katalogThw.find(x => x.einheit === String(k.einheit).replace(/Typ [B-D]$/, "Typ A"))?.aufgaben || k.aufgaben) + String(k.aufgaben).replace(/^wie Typ A,?/, ",").replace(/^,$/, "") : k.aufgaben, staerke: k.staerke_gesamt, imKreis: k.im_kreis_vorhanden }));
-  const hio = (DB.kat.HIO || []).filter(r => e.art === "hq" || e.art === "starkregen" ? true : r.organisation !== "DLRG").map(r => ({ name: r.name, art: r.unterkategorie, faehigkeiten: r.faehigkeiten || "", alarmierung: r.alarmierung_ueber || "", telefon: tel(r), email: mail(r), anschrift: anschrift(r), ungeprueft: ungeprueft(r) }));
+  const hio = (DB.kat.HIO || []).filter(r => e.art === "hq" || e.art === "starkregen" ? true : r.organisation !== "DLRG").map(r => ({ kennung: r.kennung, name: r.name, art: r.unterkategorie, faehigkeiten: r.faehigkeiten || "", alarmierung: r.alarmierung_ueber || "", telefon: tel(r), email: mail(r), anschrift: anschrift(r), ungeprueft: ungeprueft(r) }));
   if ((DB.kat.HIO || []).some(r => r.organisation === "DRK" && !tel(r))) luecke("DRK-Kreisverband: Rufnummer, Anschrift und Einheiten (Betreuung, Verpflegung, Sanitätsdienst) fehlen in der Datenbasis.");
-  const polizei = (DB.kat.POL || []).filter(r => e.kreis || imGebiet(r) || vgNamen.some(v => String(r.zustaendigkeitsbereich || "").includes(v)) || gem.some(g => String(r.zustaendigkeitsbereich || "").includes(g.name))).map(r => ({ name: r.name, zustaendig: r.zustaendigkeitsbereich || "", telefon: tel(r), email: mail(r), anschrift: anschrift(r) }));
-  const akut = (DB.kat.KRH || []).filter(r => /^Akutkrankenhaus/.test(r.unterkategorie || "") && r._lat != null).map(r => ({ r, km: naehe(r) })).sort((x, y) => x.km - y.km).slice(0, 2).map(x => ({ name: x.r.name, ort: x.r.ortsgemeinde, km: x.km, telefon: tel(x.r), email: mail(x.r), gefahr: hqAlle.has(x.r.kennung) ? `in der Hochwassergefahrenfläche (ab ${String(hqAlle.get(x.r.kennung)).split(" ")[0]})` : "" }));
+  const polizei = (DB.kat.POL || []).filter(r => e.kreis || imGebiet(r) || vgNamen.some(v => String(r.zustaendigkeitsbereich || "").includes(v)) || gem.some(g => String(r.zustaendigkeitsbereich || "").includes(g.name))).map(r => ({ kennung: r.kennung, name: r.name, zustaendig: r.zustaendigkeitsbereich || "", telefon: tel(r), email: mail(r), anschrift: anschrift(r) }));
+  const akut = (DB.kat.KRH || []).filter(r => /^Akutkrankenhaus/.test(r.unterkategorie || "") && r._lat != null).map(r => ({ r, km: naehe(r) })).sort((x, y) => x.km - y.km).slice(0, 2).map(x => ({ kennung: x.r.kennung, name: x.r.name, ort: x.r.ortsgemeinde, km: x.km, telefon: tel(x.r), email: mail(x.r), gefahr: hqAlle.has(x.r.kennung) ? `in der Hochwassergefahrenfläche (ab ${String(hqAlle.get(x.r.kennung)).split(" ")[0]})` : "" }));
   const nBetriebe = orte.length > 1 ? 4 : 3;
   const betriebe = (BETRIEBE[e.art] || []).map(([gruppe, re]) => ({ gruppe, liste: naechste((DB.kat.BTR || []).filter(r => re.test(r.ressourcenart || "") && (tel(r) || mail(r))), nBetriebe, { maxKm: e.kreis ? 99 : 25, filter: r => !gefaehrdet(r) }).map(x => ({ name: x.r.name, ort: x.r.ortsgemeinde || x.r.ort || "", km: x.km, telefon: tel(x.r), email: mail(x.r), internet: x.r.internet || "", ressourcenart: x.r.ressourcenart, kennung: x.r.kennung })) })).filter(g => g.liste.length);
   if (betriebe.length) luecke("Betriebe: Gerät, Fahrzeuge, Verfügbarkeit und Erreichbarkeit außerhalb der Geschäftszeit sind nicht erfasst. Es bestehen keine hinterlegten Verträge.");
@@ -319,7 +319,7 @@ export async function planErstellen(e, { stufe = "hq100", tage = 2, einsatzkraef
     else if (/^(Wasserversorger|Wasser\/Abwasser|Wasser \(Fernwasser\))/.test(u) && (vgNamen.includes(r.verbandsgemeinde) || /Fernwasser/.test(u))) versorger.push({ sparte: /Abwasser/.test(`${u} ${r.sparte}`) ? "Wasser, Abwasser" : "Wasser", r });
     else if (u === "Netzbetreiber Gas" && ["hq", "starkregen", "sturm", "strom"].includes(e.art)) versorger.push({ sparte: "Gas (Netzgebiet beim Betreiber klären)", r });
   }
-  const versorgerListe = versorger.map(v => ({ sparte: v.sparte, name: /^Netzbetreiber/.test(v.r.unterkategorie || "") ? v.r.unternehmen || v.r.name : v.r.name, stoerung: v.r.stoerungsnummer_24h || v.r.telefon_24h || "", telefon: v.r.telefon || "", email: mail(v.r), gebiet: v.r.verbandsgemeinde || "" }));
+  const versorgerListe = versorger.map(v => ({ kennung: v.r.kennung, sparte: v.sparte, name: /^Netzbetreiber/.test(v.r.unterkategorie || "") ? v.r.unternehmen || v.r.name : v.r.name, stoerung: v.r.stoerungsnummer_24h || v.r.telefon_24h || "", telefon: v.r.telefon || "", email: mail(v.r), gebiet: v.r.verbandsgemeinde || "" }));
   for (const v of vgNamen) if (!versorger.some(x => /^Wasser/.test(x.sparte) && x.r.verbandsgemeinde === v)) luecke(`Wasserversorger der Verbandsgemeinde ${v}: in der Datenbasis nicht mit Störungsnummer erfasst.`);
   if (betreiberNamen.length) annahmen.push("Stromnetzbetreiber je Gemeinde: aus dem Marktstammdatenregister abgeleitet (häufigster Anschlussnetzbetreiber), keine amtliche Netzgebietsauskunft.");
 
@@ -414,6 +414,9 @@ export function planDok(p) {
   const b = [], H1 = t => b.push({ h: t, stufe: 1 }), H2 = t => b.push({ h: t, stufe: 2 }), T = (kopf, zeilen, anteile, rechts) => zeilen.length && b.push({ tabelle: { kopf, zeilen, anteile, rechts } });
   const hq = p.art === "hq", z = p.zahlen, kontakt = x => [x.telefon, x.email].filter(Boolean).join("\n") || "fehlt";
   const stern = "* Eintrag aus einem offenen Verzeichnis, nicht geprüft.";
+  // Name als Verweis auf das Datenblatt (DIN A4), wenn der Eintrag eine Kennung der Datenbasis trägt
+  const N = (x, extra = {}) => x?.kennung ? { text: x.name, blatt: "e/" + encodeURIComponent(x.kennung), ...extra } : Object.keys(extra).length ? { text: x?.name || "", ...extra } : x?.name || "";
+  const G = (o, extra = {}) => o?.ags ? { text: o.name, blatt: "g/" + o.ags, ...extra } : { text: o?.name || "", ...extra };
   b.push({ hinweis: "Musterplan zur Vorbereitung, kein Lagebild. Zahlen zu Betroffenen sind Schätzungen aus amtlichen Gefahrenkarten und Einwohnerzahlen. Vorschläge für Orte, Kräfte und Betriebe sind nicht vor Ort geprüft. Über Maßnahmen entscheiden Gesamtleitung und Einsatzleitung. Bei akuter Gefahr: 112 oder 110.", art: "warn" });
 
   H1("1 Überblick");
@@ -427,21 +430,21 @@ export function planDok(p) {
 
   H1("2 Lage in den einzelnen Orten");
   if (hq) T(["Ort", "Einwohner", "gefährdet", "Wohngebäude", "Pflege, Klinik", "Anlagen", "abgeschnitten"],
-    p.orte.map(o => [{ text: o.name, fett: true }, n0(o.einwohner), n0(o.gefahrEw), n0(o.wohn), String(o.schutz.length), String(o.infra.length), o.abgeschnitten.length ? `${o.abgeschnitten.length} (${n0(o.abgeschnitten.reduce((t, w) => t + (w.ew || 0), 0))} Einw.)` : "0"]), [24, 12, 12, 14, 13, 10, 15], [1, 2, 3, 4, 5]);
+    p.orte.map(o => [G(o, { fett: true }), n0(o.einwohner), n0(o.gefahrEw), n0(o.wohn), String(o.schutz.length), String(o.infra.length), o.abgeschnitten.length ? `${o.abgeschnitten.length} (${n0(o.abgeschnitten.reduce((t, w) => t + (w.ew || 0), 0))} Einw.)` : "0"]), [24, 12, 12, 14, 13, 10, 15], [1, 2, 3, 4, 5]);
   if (hq) b.push({ p: "gefährdet: Einwohner in der Gefahrenfläche (Schätzung). Wohngebäude: in der Gefahrenfläche. Pflege, Klinik: betroffene Einrichtungen für Pflege, Betreuung und Kliniken. Anlagen: betroffene Versorgungsanlagen. abgeschnitten: Wohnplätze, die über die Straße nicht mehr erreichbar sind.", klein: true });
   if (!hq) T(["Ort", "Einwohner", "über 80", "Pflege", "Klinik", "Feuerwehr", p.art === "wasser" ? "Trinkwasser je Tag" : "Stromnetz"],
-    p.orte.map(o => [{ text: o.name, fett: true }, n0(o.einwohner), n0(o.ue80), o.pflege.length ? `${o.pflege.length}${o.pflegePlaetze ? ` (${n0(o.pflegePlaetze)} Plätze)` : ""}` : "0", String(o.kliniken.length), String(o.feuerwehr.length), p.art === "wasser" ? `${n0(o.einwohner * zahl("trinkwasserNot"))} l` : o.netz || "unbekannt"]), [24, 11, 12, 16, 8, 10, 19], [1, 2]);
+    p.orte.map(o => [G(o, { fett: true }), n0(o.einwohner), n0(o.ue80), o.pflege.length ? `${o.pflege.length}${o.pflegePlaetze ? ` (${n0(o.pflegePlaetze)} Plätze)` : ""}` : "0", String(o.kliniken.length), String(o.feuerwehr.length), p.art === "wasser" ? `${n0(o.einwohner * zahl("trinkwasserNot"))} l` : o.netz || "unbekannt"]), [24, 11, 12, 16, 8, 10, 19], [1, 2]);
   if (p.orte.length <= 25) for (const o of p.orte) {
     const punkte = [];
     if (hq) {
-      if (o.schutz.length) punkte.push({ text: "Schutzbedürftige Einrichtungen in der Gefahrenfläche", fett: true, kinder: o.schutz.map(r => `${r.name} (${KATEGORIEN[r.kategorie]?.label || r.kategorie})${r.tiefe != null ? `, Wassertiefe ${tiefeText(r.tiefe)}` : ""}${r._satz ? `, ${[tel(r._satz), mail(r._satz)].filter(Boolean).join(", ") || "Kontakt fehlt"}` : ""}`) });
+      if (o.schutz.length) punkte.push({ text: "Schutzbedürftige Einrichtungen in der Gefahrenfläche", fett: true, kinder: o.schutz.map(r => ({ teile: [N(r), ` (${KATEGORIEN[r.kategorie]?.label || r.kategorie})${r.tiefe != null ? `, Wassertiefe ${tiefeText(r.tiefe)}` : ""}${r._satz ? `, ${[tel(r._satz), mail(r._satz)].filter(Boolean).join(", ") || "Kontakt fehlt"}` : ""}`] })) });
       if (o.infra.length) punkte.push({ text: `Versorgungsanlagen in der Gefahrenfläche (${o.infra.length})`, fett: true, kinder: gruppiert(o.infra) });
-      if (o.kritisch.length) punkte.push({ text: "Weitere wichtige Objekte in der Gefahrenfläche", fett: true, kinder: o.kritisch.map(r => `${r.name} (${KATEGORIEN[r.kategorie]?.label || r.kategorie})`) });
+      if (o.kritisch.length) punkte.push({ text: "Weitere wichtige Objekte in der Gefahrenfläche", fett: true, kinder: o.kritisch.map(r => ({ teile: [N(r), ` (${KATEGORIEN[r.kategorie]?.label || r.kategorie})`] })) });
       if (o.abgeschnitten.length) punkte.push({ text: "Abgeschnittene Wohnplätze", fett: true, kinder: o.abgeschnitten.map(w => `${w.name}, ${n0(w.ew)} Einwohner`) });
       if (o.strassen.length) punkte.push(`Voraussichtlich überflutete Straßen: ${o.strassen.slice(0, 8).map(x => `${x.name} (${dez(x.km)} km)`).join(", ")}`);
     } else {
       if (p.art === "starkregen" && o.einr.length) punkte.push({ text: `Einrichtungen mit Wasser am Gebäude bei extremem Starkregen (${o.einr.length})`, fett: true, kinder: o.einr.slice(0, 12).map(r => `${r.name} (${KATEGORIEN[r.kategorie]?.label || r.kategorie}), ${tiefeText(r.tiefe)}`).concat(o.einr.length > 12 ? [`und ${o.einr.length - 12} weitere`] : []) });
-      if (o.pflege.length) punkte.push({ text: "Pflege und Betreuung", fett: true, kinder: o.pflege.map(r => `${r.name}${ganz(r.plaetze) ? `, ${r.plaetze} Plätze` : ""}, ${[tel(r), mail(r)].filter(Boolean).join(", ") || "Kontakt fehlt"}`) });
+      if (o.pflege.length) punkte.push({ text: "Pflege und Betreuung", fett: true, kinder: o.pflege.map(r => ({ teile: [N(r), `${ganz(r.plaetze) ? `, ${r.plaetze} Plätze` : ""}, ${[tel(r), mail(r)].filter(Boolean).join(", ") || "Kontakt fehlt"}`] })) });
       if (o.kliniken.length) punkte.push(`Kliniken: ${o.kliniken.map(r => r.name).join("; ")}`);
       if (o.kitas || o.schulen) punkte.push(`${o.kitas} Kitas, ${o.schulen} Schulen`);
     }
@@ -461,26 +464,26 @@ export function planDok(p) {
 
   H1("5 Versorgungspunkte (Vorschläge)");
   const vp = p.punkte;
-  if (vp.betreuung.length) { H2("Betreuungsstellen und Notunterkünfte"); T(["Objekt", "Anschrift", "Plätze", "Entfernung", "für", "Kontakt"], vp.betreuung.map(x => [{ text: x.name, fett: true }, x.anschrift, x.plaetze ? `${n0(x.plaetze)} (${x.kapArt})` : "unbekannt", isFinite(x.km) ? `${dez(x.km)} km` : "", x.fuer, kontakt(x)]), [22, 21, 12, 9, 13, 23]);
+  if (vp.betreuung.length) { H2("Betreuungsstellen und Notunterkünfte"); T(["Objekt", "Anschrift", "Plätze", "Entfernung", "für", "Kontakt"], vp.betreuung.map(x => [N(x, { fett: true }), x.anschrift, x.plaetze ? `${n0(x.plaetze)} (${x.kapArt})` : "unbekannt", isFinite(x.km) ? `${dez(x.km)} km` : "", x.fuer, kontakt(x)]), [22, 21, 12, 9, 13, 23]);
     b.push({ p: `Rechnerische Plätze zusammen: ${n0(vp.plaetzeSumme)}${z.unterkunft ? `, Bedarf ${n0(z.unterkunft)}` : ""}. Alle Objekte liegen laut Gefahrenkarten außerhalb der Hochwassergefahrenflächen. Eignung (Küche, Sanitär, Heizung, Barrierefreiheit, Notstrom, Schlüsselgewalt) ist nicht geprüft. ${stern}`, klein: true }); }
-  if (vp.schulen.length) { H2("Schulen als weitere mögliche Objekte"); T(["Schule", "Anschrift", "Entfernung", "Kontakt"], vp.schulen.map(x => [x.name, x.anschrift, `${dez(x.km)} km`, kontakt(x)]), [32, 28, 10, 30]); b.push({ p: "Ob eine Turnhalle oder Aula vorhanden ist, steht nicht in der Datenbasis.", klein: true }); }
-  if (vp.quartiere.length) { H2("Hotels und Pensionen für Menschen mit besonderem Bedarf"); T(["Haus", "Anschrift", "Entfernung", "Kontakt"], vp.quartiere.map(x => [x.name, x.anschrift, `${dez(x.km)} km`, kontakt(x)]), [30, 28, 10, 32]); b.push({ p: stern, klein: true }); }
-  if (vp.kuechen.length || vp.baecker.length) { H2("Verpflegung"); T(["Betrieb", "Art", "Anschrift", "Entfernung", "Kontakt"], [...vp.kuechen, ...vp.baecker].map(x => [x.name, x.art, x.anschrift, `${dez(x.km)} km`, kontakt(x)]), [24, 16, 24, 9, 27]); b.push({ p: stern, klein: true }); }
-  if (vp.bereit.length) { H2("Bereitstellungsraum für überörtliche Kräfte"); T(["Fläche", "Art", "Ort", "Größe", "Entfernung"], vp.bereit.map(x => [x.name, x.art, x.ort, `${n0(x.flaeche)} m²`, `${dez(x.km)} km`]), [34, 18, 22, 14, 12], [3, 4]); b.push({ p: "Flächen aus dem amtlichen Landschaftsmodell. Untergrund, Zufahrt, Hindernisse und Eigentümer vor Ort klären.", klein: true }); }
-  if (vp.jeOrt.length && p.orte.length > 25) { H2("Stellen je Ort"); T(["Ort", "Zweck", "Objekt", "Anschrift"], vp.jeOrt.map(x => [x.ort, x.zweck, x.name, x.anschrift || ""]), [18, 30, 30, 22]); }
-  if (vp.anlauf.length) { H2("Notfall-Infostellen"); T(["Stelle", "Anschrift", "Besetzung", "Leistungen"], vp.anlauf.map(x => [x.name, x.anschrift, x.besetzung, x.leistungen]), [30, 22, 24, 24]); }
+  if (vp.schulen.length) { H2("Schulen als weitere mögliche Objekte"); T(["Schule", "Anschrift", "Entfernung", "Kontakt"], vp.schulen.map(x => [N(x), x.anschrift, `${dez(x.km)} km`, kontakt(x)]), [32, 28, 10, 30]); b.push({ p: "Ob eine Turnhalle oder Aula vorhanden ist, steht nicht in der Datenbasis.", klein: true }); }
+  if (vp.quartiere.length) { H2("Hotels und Pensionen für Menschen mit besonderem Bedarf"); T(["Haus", "Anschrift", "Entfernung", "Kontakt"], vp.quartiere.map(x => [N(x), x.anschrift, `${dez(x.km)} km`, kontakt(x)]), [30, 28, 10, 32]); b.push({ p: stern, klein: true }); }
+  if (vp.kuechen.length || vp.baecker.length) { H2("Verpflegung"); T(["Betrieb", "Art", "Anschrift", "Entfernung", "Kontakt"], [...vp.kuechen, ...vp.baecker].map(x => [N(x), x.art, x.anschrift, `${dez(x.km)} km`, kontakt(x)]), [24, 16, 24, 9, 27]); b.push({ p: stern, klein: true }); }
+  if (vp.bereit.length) { H2("Bereitstellungsraum für überörtliche Kräfte"); T(["Fläche", "Art", "Ort", "Größe", "Entfernung"], vp.bereit.map(x => [N(x), x.art, x.ort, `${n0(x.flaeche)} m²`, `${dez(x.km)} km`]), [34, 18, 22, 14, 12], [3, 4]); b.push({ p: "Flächen aus dem amtlichen Landschaftsmodell. Untergrund, Zufahrt, Hindernisse und Eigentümer vor Ort klären.", klein: true }); }
+  if (vp.jeOrt.length && p.orte.length > 25) { H2("Stellen je Ort"); T(["Ort", "Zweck", "Objekt", "Anschrift"], vp.jeOrt.map(x => [x.ort, x.zweck, N(x), x.anschrift || ""]), [18, 30, 30, 22]); }
+  if (vp.anlauf.length) { H2("Notfall-Infostellen"); T(["Stelle", "Anschrift", "Besetzung", "Leistungen"], vp.anlauf.map(x => [N(x), x.anschrift, x.besetzung, x.leistungen]), [30, 22, 24, 24]); }
 
   H1("6 Kräfte und Einheiten");
   const k = p.kraefte;
   b.push({ p: "Vorschläge für den Stab. Die Feuerwehren alarmiert die Integrierte Leitstelle. Über die Anforderung überörtlicher Kräfte entscheidet die Einsatzleitung.", klein: true });
-  if (k.feuerwehr.imGebiet.length || k.feuerwehr.weitere.length) { H2("Feuerwehr"); T(["Einheit", "Ort", "Fahrzeuge", "Hinweis"], [...k.feuerwehr.imGebiet.map(f => [{ text: f.name, fett: true }, f.ort, f.fahrzeuge || "nicht erfasst", f.gefahr || "im betroffenen Gebiet"]), ...k.feuerwehr.weitere.slice(0, 14).map(f => [f.name, f.ort, f.fahrzeuge || "nicht erfasst", "weitere Einheit der Verbandsgemeinde"])], [28, 16, 36, 20]); }
+  if (k.feuerwehr.imGebiet.length || k.feuerwehr.weitere.length) { H2("Feuerwehr"); T(["Einheit", "Ort", "Fahrzeuge", "Hinweis"], [...k.feuerwehr.imGebiet.map(f => [N(f, { fett: true }), f.ort, f.fahrzeuge || "nicht erfasst", f.gefahr || "im betroffenen Gebiet"]), ...k.feuerwehr.weitere.slice(0, 14).map(f => [N(f), f.ort, f.fahrzeuge || "nicht erfasst", "weitere Einheit der Verbandsgemeinde"])], [28, 16, 36, 20]); }
   if (k.thw.length) { H2("Technisches Hilfswerk"); T(["Einheit", "Aufgaben", "Stärke", "Im Kreis vorhanden"], k.thw.map(t => [{ text: t.einheit, fett: true }, t.aufgaben, String(t.staerke), t.imKreis]), [26, 40, 8, 26]); }
-  if (k.hio.length) { H2("Hilfsorganisationen und THW-Dienststellen"); T(["Organisation", "Fähigkeiten und Anforderungsweg", "Kontakt"], k.hio.map(x => [{ text: x.name, fett: true }, [x.faehigkeiten, x.alarmierung].filter(Boolean).join(" Anforderung: ") || "nicht erfasst", [kontakt(x), x.anschrift].filter(Boolean).join("\n")]), [24, 46, 30]); }
-  if (k.polizei.length) { H2("Polizei"); T(["Dienststelle", "Zuständigkeit laut Dienststellenseite", "Kontakt"], k.polizei.map(x => [{ text: x.name, fett: true }, x.zustaendig, kontakt(x)]), [24, 46, 30]); }
-  if (k.akut.length) { H2("Nächste Akutkliniken"); T(["Klinik", "Ort", "Entfernung", "Hinweis", "Kontakt"], k.akut.map(x => [{ text: x.name, fett: true }, x.ort, `${dez(x.km)} km`, x.gefahr, kontakt(x)]), [30, 16, 10, 20, 24]); }
-  if (k.versorger.length) { H2("Versorger"); T(["Unternehmen", "Sparte", "Störungsnummer", "Weitere Erreichbarkeit"], k.versorger.map(v => [{ text: v.name, fett: true }, v.sparte, v.stoerung || "fehlt", [v.telefon, v.email].filter(Boolean).join("\n")]), [30, 16, 28, 26]); }
+  if (k.hio.length) { H2("Hilfsorganisationen und THW-Dienststellen"); T(["Organisation", "Fähigkeiten und Anforderungsweg", "Kontakt"], k.hio.map(x => [N(x, { fett: true }), [x.faehigkeiten, x.alarmierung].filter(Boolean).join(" Anforderung: ") || "nicht erfasst", [kontakt(x), x.anschrift].filter(Boolean).join("\n")]), [24, 46, 30]); }
+  if (k.polizei.length) { H2("Polizei"); T(["Dienststelle", "Zuständigkeit laut Dienststellenseite", "Kontakt"], k.polizei.map(x => [N(x, { fett: true }), x.zustaendig, kontakt(x)]), [24, 46, 30]); }
+  if (k.akut.length) { H2("Nächste Akutkliniken"); T(["Klinik", "Ort", "Entfernung", "Hinweis", "Kontakt"], k.akut.map(x => [N(x, { fett: true }), x.ort, `${dez(x.km)} km`, x.gefahr, kontakt(x)]), [30, 16, 10, 20, 24]); }
+  if (k.versorger.length) { H2("Versorger"); T(["Unternehmen", "Sparte", "Störungsnummer", "Weitere Erreichbarkeit"], k.versorger.map(v => [N(v, { fett: true }), v.sparte, v.stoerung || "fehlt", [v.telefon, v.email].filter(Boolean).join("\n")]), [30, 16, 28, 26]); }
   if (k.betriebe.length) { H2("Betriebe mit Gerät und Material"); b.push({ p: "Aus der Unternehmensdatenbank der Wirtschaftsförderung, nach Entfernung. Gerät und Verfügbarkeit sind nicht geprüft, Verträge bestehen nicht.", klein: true });
-    T(["Mittel", "Betrieb", "Ort", "Entfernung", "Kontakt"], k.betriebe.flatMap(g => g.liste.map((x, i) => [i ? "" : { text: g.gruppe, fett: true }, x.name, x.ort, `${dez(x.km)} km`, kontakt(x)])), [22, 28, 16, 9, 25]); }
+    T(["Mittel", "Betrieb", "Ort", "Entfernung", "Kontakt"], k.betriebe.flatMap(g => g.liste.map((x, i) => [i ? "" : { text: g.gruppe, fett: true }, N(x), x.ort, `${dez(x.km)} km`, kontakt(x)])), [22, 28, 16, 9, 25]); }
 
   H1("7 Versorgungsbedarf mit Rechenweg");
   T(["Posten", "Menge", "Rechenweg", "Stand"], p.bedarf.map(x => [{ text: x.posten, fett: true }, x.menge, x.rechenweg, x.stand]), [22, 22, 44, 12]);

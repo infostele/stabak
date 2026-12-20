@@ -1,20 +1,21 @@
 // Interaktive Lagekarte (Rolle Abschnitt 11): Ebenen in aufklappbaren Gruppen, Straßennetz (ATKIS),
 // Einrichtungen als Karteikarten, amtliche Kartendienste, Zeichenwerkzeuge (Kommentar, Punkt, Strecke,
 // Fläche, Kasten, Kreis, Ellipse) mit Zeitstempel und Verfasser. Mit Stabsserver sehen alle Plätze dieselbe Karte.
-import { anhaengen, lsGet, lsSet, eingabe, rueckfrage, kontaktEl } from "./util.js";
+import { anhaengen, lsGet, lsSet, eingabe, rueckfrage, kontaktEl, eintragLink } from "./util.js";
 import { h, esc, datumZeit, toast, distKm, toCSV, download, zeit } from "./util.js";
 import { alle, speichern, loeschen, einstellung, server } from "./store.js";
-import { DB, KATEGORIEN, suche, imUmkreis, gemeindeVonPunkt, behinderungEinrichtungen } from "./datenbasis.js";
+import { DB, KATEGORIEN, suche, imUmkreis, gemeindeVonPunkt, behinderungEinrichtungen, eintragVon } from "./datenbasis.js";
 import { WMS, wassertiefen, tiefeText } from "./live.js";
 import { aktiveLageId, log } from "./lagebuch.js";
 import { karteikarte } from "./karteikarte.js";
+import { breitenGriff } from "./ziehen.js";
 import { LAGE_TYPEN, FORMEN, formVon, ellipsePunkte, auswerten, auswertungText, notizDialog, AUFHEBBAR, eintragAufheben, eintragWiederGueltig } from "./lagekarte.js";
 import { einheitVon } from "./analyse.js";
 import * as A from "./aufgabe.js";
 import * as aw from "./auswirkungen.js";
 import { aufgabeOeffnen, neueAufgabeDialog, anfrageDialog } from "./aufgabe_fenster.js";
 
-let map, ebenen = {}, wmsEbenen = {}, lageEbene, umkreisKreis, auswahlTabelle, stempel, panel, strassenDaten = null, strassenEbene = null, eintragListe;
+let map, ebenen = {}, wmsEbenen = {}, lageEbene, umkreisKreis, auswahlTabelle, stempel, panel, panelInnen, strassenDaten = null, strassenEbene = null, eintragListe;
 const aktiveKats = new Set(JSON.parse(lsGet("karte.kats") || '["KRH","PFL","ANL"]'));
 const aktiveWms = new Set(JSON.parse(lsGet("karte.wms") || "[]"));
 const aktiveStr = new Set(JSON.parse(lsGet("karte.str") || '["A","B","L","K"]'));
@@ -66,7 +67,9 @@ export async function render(box, opts = {}) {
   eintragListe = h("div", { class: "eintraege" });
 
   auswahlTabelle = h("div");
-  panel = h("div", { class: "kartei-panel", hidden: true });
+  panelInnen = h("div", { class: "kartei-innen" });
+  panel = h("div", { class: "kartei-panel", hidden: true }, panelInnen);
+  breitenGriff(panel, { schl: "karte.karteibreite", min: 320, max: 1200, seite: "links", setze: b => { panel.style.width = `min(${b}px, calc(100% - 20px))`; }, zurueck: () => { panel.style.width = ""; } });
   const VOR = { "Schutzbedürftige": ["KRH", "PFL", "EGH", "KIT", "SCH", "ANL"], "Hilfe und Behörden": ["FW", "HIO", "POL", "BEH", "ANL"], "Infrastruktur und Versorgung": ["VER", "TNK", "UNT", "VPF", "KRH"], "Nichts": [] };
   const vorwahl = name => { for (const k of [...aktiveKats]) { aktiveKats.delete(k); katEbene(k); } for (const k of VOR[name]) { aktiveKats.add(k); katEbene(k); } lsSet("karte.kats", JSON.stringify([...aktiveKats])); katListe.querySelectorAll("input[data-k]").forEach(i => { i.checked = aktiveKats.has(i.dataset.k); }); };
   const seite = h("div", { class: "karte ebenen" },
@@ -88,9 +91,12 @@ export async function render(box, opts = {}) {
         h("h4", {}, "Straßen"), strListe,
         h("h4", {}, "Grenzen"), ...["kreis", "vg", "gemeinden"].map(k => h("label", {}, h("input", { type: "checkbox", checked: k !== "gemeinden" || lsGet("karte.gem") === "1", onchange: e => { if (k === "gemeinden") lsSet("karte.gem", e.target.checked ? "1" : "0"); grenzen(k, e.target.checked); } }), { kreis: "Kreisgrenze", vg: "Verbandsgemeinden", gemeinden: "Ortsgemeinden" }[k])),
         h("h4", {}, "Amtliche Kartendienste"), wmsListe));
-  const layout = h("div", { class: "kartenlayout" + (lsGet("karte.seite") === "zu" ? " ohne-seite" : "") }, seite,
-    h("div", { class: "kartenspalte" }, h("div", { class: "kartenrahmen" }, h("div", { id: "karte" }), panel,
-      h("button", { class: "seite-knopf", title: "Seitenleiste ein- oder ausblenden", onclick: () => { layout.classList.toggle("ohne-seite"); lsSet("karte.seite", layout.classList.contains("ohne-seite") ? "zu" : "auf"); setTimeout(() => map.invalidateSize(), 50); } }, "☰ Ebenen")), auswahlTabelle));
+  const spalte = h("div", { class: "kartenspalte" });
+  const layout = h("div", { class: "kartenlayout" + (lsGet("karte.seite") === "zu" ? " ohne-seite" : "") }, seite, spalte);
+  // Die Seitenleiste lässt sich am Rand zur Karte breiter oder schmaler ziehen
+  breitenGriff(seite, { schl: "karte.seitenbreite", min: 240, max: 900, klasse: "bg-vor", wo: spalte, setze: b => layout.style.setProperty("--kb", b + "px"), zurueck: () => layout.style.removeProperty("--kb"), nachher: () => map?.invalidateSize() });
+  spalte.append(h("div", { class: "kartenrahmen" }, h("div", { id: "karte" }), panel,
+      h("button", { class: "seite-knopf", title: "Seitenleiste ein- oder ausblenden", onclick: () => { layout.classList.toggle("ohne-seite"); lsSet("karte.seite", layout.classList.contains("ohne-seite") ? "zu" : "auf"); setTimeout(() => map.invalidateSize(), 50); } }, "☰ Ebenen")), auswahlTabelle);
   anhaengen(box, layout);
 
   if (map) { map.remove(); map = null; ebenen = {}; wmsEbenen = {}; strassenEbene = null; }
@@ -129,7 +135,9 @@ export async function render(box, opts = {}) {
   map.on("mousemove", bewegung);
   if (opts.auswertung) auswertungZeigen(opts.auswertung);
   if (opts.szenario) szenarioZeigen(opts.szenario);
-  if (opts.kennung) { const r = Object.values(DB.kat).flat().find(x => x.kennung === opts.kennung); if (r) zeigePunkt(r); }
+  if (opts.kennung) { const r = eintragVon(opts.kennung); if (r) zeigePunkt(r); }
+  // Gemeinde zeigen (aus Ortsblatt oder Fachkasten): Ausschnitt auf die Gemeinde, darunter die Liste ihrer Einrichtungen
+  if (opts.ags || opts.gemeinde) { const g = DB.gemeinden.find(x => x.ags === (opts.ags || opts.gemeinde)); if (g) { if (g._polygon) map.fitBounds(L.geoJSON(g._polygon).getBounds()); else if (g.lat != null) map.setView([g.lat, g.lon], 14); auswahlAnzeigen(g); } }
   if (opts.eintrag) eintragZeigen(opts.eintrag, !!opts.beschreiben);
   if (opts.aufgabe) aufgabeZeigen(opts.aufgabe);
   if (!DB.geladen) box.prepend(h("div", { class: "warnung" }, "Datenbasis nicht geladen: Es werden nur Hintergrund und amtliche Kartendienste angezeigt."));
@@ -376,14 +384,14 @@ async function strassenZeichnen() {
 
 // ---------------------------------------------------------------- Einrichtungen und Karteikarte
 function karteiZeigen(r) {
-  panel.hidden = false; panel.innerHTML = "";
+  panel.hidden = false; panelInnen.innerHTML = "";
   const aktionen = [];
   if (r._lat != null) aktionen.push(
     h("button", { class: "klein", onclick: () => tiefePopup(r._lat, r._lon, "Wassertiefen an " + r.name) }, "Wassertiefen abfragen"),
     h("button", { class: "klein", onclick: () => { if (umkreisKreis) map.removeLayer(umkreisKreis); umkreisKreis = L.circle([r._lat, r._lon], { radius: 2000, color: "#001b28", weight: 2, fillOpacity: .05 }).addTo(map); auswahlListe(`Umkreis 2 km um ${r.name}`, imUmkreis(r._lat, r._lon, 2).filter(x => x.kennung !== r.kennung)); } }, "Umkreis 2 km"),
     h("button", { class: "klein", onclick: () => neueAufgabeDialog({ titel: `${r.name}: Lage abfragen und Unterstützungsbedarf klären`, vorlageId: "einrichtung", ort: { name: `${r.name}${r.ortsgemeinde ? ", " + r.ortsgemeinde : ""}`, lat: r._lat, lon: r._lon, kennung: r.kennung, ags: r.ags }, quelle: "Karte", bezug: [r.kennung] }) }, "Aufgabe für meine Einheit"),
     h("button", { class: "klein", onclick: () => anfrageDialog({ titel: `${r.name}: Lage abfragen und Unterstützungsbedarf klären`, ort: { name: `${r.name}${r.ortsgemeinde ? ", " + r.ortsgemeinde : ""}`, lat: r._lat, lon: r._lon, kennung: r.kennung, ags: r.ags } }) }, "Anfrage an Einheit"));
-  panel.append(karteikarte(r, { onSchliessen: () => { panel.hidden = true; if (markierung) { map.removeLayer(markierung); markierung = null; } }, aktionen }));
+  panelInnen.append(karteikarte(r, { onSchliessen: () => { panel.hidden = true; if (markierung) { map.removeLayer(markierung); markierung = null; } }, aktionen }));
 }
 
 function katEbene(k) {
@@ -406,7 +414,10 @@ function zeigePunkt(r) {
   if (r._lat == null) { toast("Eintrag ohne Kartenposition", "warn"); return; }
   map.setView([r._lat, r._lon], 16);
   if (markierung) map.removeLayer(markierung);
-  markierung = L.circleMarker([r._lat, r._lon], { radius: 14, color: "#d80019", weight: 3, fill: false, interactive: false }).addTo(map);
+  // Die gewählte Einrichtung ist immer zu sehen, auch wenn ihre Art nicht eingeschaltet ist: Punkt in der Farbe der Art, roter Ring
+  markierung = L.layerGroup([
+    L.circleMarker([r._lat, r._lon], { radius: 7.5, color: "#fff", weight: 1.5, fillColor: KATEGORIEN[r._kat]?.farbe || "#555", fillOpacity: .95 }).on("click", () => karteiZeigen(r)).bindTooltip(`${r.name} (${KATEGORIEN[r._kat]?.label || ""})`),
+    L.circleMarker([r._lat, r._lon], { radius: 15, color: "#d80019", weight: 3, fill: false, interactive: false })]).addTo(map);
 }
 
 function grenzen(k, an) {
@@ -465,8 +476,8 @@ function auswahlListe(titel, rows) {
       h("button", { class: "klein", title: "Schließen", onclick: () => { auswahlTabelle.innerHTML = ""; if (umkreisKreis) { map.removeLayer(umkreisKreis); umkreisKreis = null; } } }, "✕")),
     h("div", { class: "muted" }, `Auswertung in Zahlen: ${rows.length} Einträge. ${sortiert.map(([k, rs]) => `${KATEGORIEN[k]?.label || k} ${rs.length}`).join(" · ")}. Plätze Pflege ${plaetze("PFL", "plaetze") || "?"}, Kita ${plaetze("KIT", "plaetze") || "?"}, Schüler ${plaetze("SCH", "schuelerzahl") || "?"} (nur soweit erfasst).`),
     h("div", { class: "tabellenbox" }, h("table", { class: "tbl" }, h("tr", {}, ...["Kategorie", "Name", "Art", "Anschrift", "Telefon, E-Mail", "km", "Prüfstatus"].map(x => h("th", {}, x))),
-      ...sortiert.flatMap(([k, rs]) => rs.map(r => h("tr", { style: "cursor:pointer", onclick: () => zeigePunkt(r) }, h("td", {}, KATEGORIEN[k]?.label), h("td", {}, r.name), h("td", {}, r.unterkategorie || r.art || ""), h("td", {}, [r.strasse, r.ort].filter(Boolean).join(", ")), h("td", {}, kontaktEl(r, { leer: "" })), h("td", {}, r._dist != null ? r._dist.toFixed(2) : ""), h("td", {}, r.pruefstatus || "")))))),
-    ohne.length ? h("div", { class: "muted", style: "margin-top:6px" }, `Ohne Kartenposition: ${ohne.map(r => r.name).join("; ")}`) : null));
+      ...sortiert.flatMap(([k, rs]) => rs.map(r => h("tr", { style: "cursor:pointer", onclick: () => zeigePunkt(r) }, h("td", {}, KATEGORIEN[k]?.label), h("td", {}, eintragLink(r)), h("td", {}, r.unterkategorie || r.art || ""), h("td", {}, [r.strasse, r.ort].filter(Boolean).join(", ")), h("td", {}, kontaktEl(r, { leer: "" })), h("td", {}, r._dist != null ? r._dist.toFixed(2) : ""), h("td", {}, r.pruefstatus || "")))))),
+    ohne.length ? h("div", { class: "muted", style: "margin-top:6px" }, "Ohne Kartenposition: ", ...ohne.flatMap((r, i) => [i ? "; " : "", eintragLink(r)])) : null));
 }
 
 function szenarioZeigen(s) {

@@ -9,6 +9,10 @@ import * as A from "./aufgabe.js";
 import { aufgabeKarte, aufgabeOeffnen, neueAufgabeDialog, anfrageDialog, einheitBadge, statusBadge, fristBadge, schrittLeiste } from "./aufgabe_fenster.js";
 import { beiAenderung, fuerAufgabe } from "./auswirkungen.js";
 import { eur, vorlage } from "./vorlagen.js";
+import { breitenGriff } from "./ziehen.js";
+
+// Jede Spalte der Tafel lässt sich am rechten Rand breiter oder schmaler ziehen; die Breite merkt sich der Arbeitsplatz
+const spalteZiehbar = (sp, schl) => { breitenGriff(sp, { schl: "tafel.breite." + schl, min: 220, max: 1500, setze: b => { sp.style.flex = `0 0 ${b}px`; sp.style.maxWidth = "none"; }, zurueck: () => { sp.style.flex = ""; sp.style.maxWidth = ""; } }); return sp; };
 
 let box, abo = null;
 const zustand = { umfang: lsGet("tafel.umfang") || "alle", ansicht: lsGet("tafel.ansicht") || "einheit", status: lsGet("tafel.status") || "offen", text: "" };
@@ -59,12 +63,12 @@ function tafelEinheit(aufg, anfragen, meine) {
   const spalten = einheiten.map(e => {
     const a = aufg.filter(x => A.einheitDer(x) === e.id), off = a.filter(A.offen), q = anfragen.filter(x => x.an === e.id);
     const kosten = a.reduce((s, x) => s + (x.istKosten ?? x.kosten?.netto ?? 0), 0);
-    return h("div", { class: "spalte2" + (e.id === meine ? " meine" : ""), style: `--ef:${e.farbe}` },
+    return spalteZiehbar(h("div", { class: "spalte2" + (e.id === meine ? " meine" : ""), style: `--ef:${e.farbe}` },
       h("div", { class: "spalte2-kopf", title: e.zweck }, h("button", { class: "klein sk-pdf", title: `Alle Aufgaben, Ablaufpläne, Anfragen und Kosten der Einheit ${e.name} als PDF`, onclick: () => einheitPdf(e.id) }, "PDF"), h("div", { class: "sk-name" }, e.name, e.id === meine ? h("span", { class: "badge sk-ich" }, "meine Einheit") : null),
         h("div", { class: "sk-zahlen" }, `${off.length} offen`, off.filter(A.ueberfaellig).length ? h("span", { class: "ueberfaellig" }, ` · ${off.filter(A.ueberfaellig).length} überfällig`) : null, a.length - off.length ? ` · ${a.length - off.length} erledigt` : "", kosten ? ` · ${eur(kosten)}` : "")),
       q.length ? h("div", { class: "spalte2-anfragen", title: q.map(x => `F${x.nr} ${x.titel}`).join("\n") }, `${q.length} offene ${q.length === 1 ? "Anfrage" : "Anfragen"} an diese Einheit`) : null,
       h("div", { class: "spalte2-inhalt" }, ...a.map(x => aufgabeKarte(x, { mitEinheit: false })), !a.length ? h("div", { class: "muted spalte2-leer" }, zustand.status === "offen" ? "keine offenen Aufgaben" : "keine Aufgaben") : null),
-      e.id === meine ? h("button", { class: "klein spalte2-neu", onclick: () => neueAufgabeDialog() }, "+ Aufgabe") : h("button", { class: "klein spalte2-neu", onclick: () => anfrageDialog({ an: e.id }) }, "Anfrage senden"));
+      e.id === meine ? h("button", { class: "klein spalte2-neu", onclick: () => neueAufgabeDialog() }, "+ Aufgabe") : h("button", { class: "klein spalte2-neu", onclick: () => anfrageDialog({ an: e.id }) }, "Anfrage senden")), (zustand.umfang === "meine" ? "eine." : "") + e.id);
   });
   if (ohne.length && zustand.umfang === "alle") spalten.push(h("div", { class: "spalte2", style: "--ef:#d80019" }, h("div", { class: "spalte2-kopf" }, h("div", { class: "sk-name" }, "Ohne Einheit"), h("div", { class: "sk-zahlen" }, `${ohne.length} aus älteren Lagen: per Anfrage einer Einheit zuweisen`)), h("div", { class: "spalte2-inhalt" }, ...ohne.map(x => aufgabeKarte(x)))));
   return h("div", { class: "tafel2" + (zustand.umfang === "meine" ? " eine" : "") }, ...spalten);
@@ -74,9 +78,9 @@ function tafelEinheit(aufg, anfragen, meine) {
 function tafelStatus(aufg, meine) {
   return h("div", { class: "tafel2 status" }, ...STATUS.map(st => {
     const a = aufg.filter(x => x.status === st);
-    const sp = h("div", { class: "spalte2 st" },
+    const sp = spalteZiehbar(h("div", { class: "spalte2 st" },
       h("div", { class: "spalte2-kopf" }, h("div", { class: "sk-name" }, st), h("div", { class: "sk-zahlen" }, mz(a.length, "Aufgabe", "Aufgaben"))),
-      h("div", { class: "spalte2-inhalt" }, ...a.map(x => aufgabeKarte(x, { ziehbar: true }))));
+      h("div", { class: "spalte2-inhalt" }, ...a.map(x => aufgabeKarte(x, { ziehbar: true })))), "st." + st);
     sp.addEventListener("dragover", e => { if ([...e.dataTransfer.types].includes("text/aufgabe")) { e.preventDefault(); sp.classList.add("ziel"); } });
     sp.addEventListener("dragleave", () => sp.classList.remove("ziel"));
     sp.addEventListener("drop", async e => {

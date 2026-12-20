@@ -4,6 +4,8 @@
 // Jede Anordnung wird je Arbeitsplatz gespeichert.
 import { h, lsGet, lsSet, debounce } from "./util.js";
 import { einstellung, setzeEinstellung } from "./store.js";
+import { groesseGriff, groesseMenue, fensterGriffe, hoehenGriffeEinrichten } from "./ziehen.js";
+export { groesseGriff };
 
 // ---------------------------------------------------------------- Schwebende Fenster
 const offene = new Map();
@@ -43,6 +45,7 @@ export function fenster({ id, titel, inhalt = null, breite = 620, hoehe = null, 
   el.style.top = grenze(g.y ?? unterKopf + n * 26, 0, Math.max(0, vh - 60)) + "px";
   if (g.zu) el.classList.add("zu");
   ziehbar(kopf, el, merken);
+  fensterGriffe(el, merken);
   el.addEventListener("pointerdown", () => api.nachVorn(), true);
   el.addEventListener("keydown", e => { if (e.key === "Escape" && !e.target.closest("dialog")) { e.stopPropagation(); api.schliessen(); } });
   const beob = new ResizeObserver(merken); beob.observe(el);
@@ -92,29 +95,7 @@ export function tabellenEinrichten(wurzel = document.body) {
   const spaeter = debounce(huelle, 60);
   new MutationObserver(spaeter).observe(wurzel, { childList: true, subtree: true });
   huelle();
-}
-
-// Griff unten rechts an einem Kasten: Breite in Zwölfteln der umgebenden Fläche, Höhe des Inhalts in Pixeln.
-// Der Inhalt fließt beim Ziehen mit. Doppelklick setzt die Größe zurück.
-export function groesseGriff(el, koerper, { spanne, setze, zurueck = null, min = 3 }) {
-  const g = h("div", { class: "groesse-griff", title: "Ziehen: Breite und Höhe ändern. Doppelklick: Größe zurücksetzen." });
-  g.addEventListener("pointerdown", e => {
-    if (e.button !== 0) return; e.preventDefault(); e.stopPropagation();
-    const fl = el.parentElement, r = el.getBoundingClientRect(), kr = koerper.getBoundingClientRect(), stil = getComputedStyle(fl);
-    const luecke = parseFloat(stil.columnGap) || 0, spalte = (fl.clientWidth - parseFloat(stil.paddingLeft) - parseFloat(stil.paddingRight) + luecke) / 12;
-    const x0 = e.clientX, y0 = e.clientY; let sp = spanne(), ho = null;
-    g.setPointerCapture(e.pointerId); el.classList.add("groesse-aendern");
-    const zieh = ev => {
-      sp = grenze(Math.round((r.width + ev.clientX - x0 + luecke) / spalte), min, 12);
-      el.style.gridColumn = `span ${sp}`;
-      if (Math.abs(ev.clientY - y0) > 6) { ho = Math.max(60, Math.round(kr.height + ev.clientY - y0)); koerper.style.height = ho + "px"; }
-    };
-    const ende = () => { g.removeEventListener("pointermove", zieh); g.removeEventListener("pointerup", ende); g.removeEventListener("pointercancel", ende); el.classList.remove("groesse-aendern"); setze(sp, ho ?? (parseInt(koerper.style.height) || null)); };
-    g.addEventListener("pointermove", zieh); g.addEventListener("pointerup", ende); g.addEventListener("pointercancel", ende);
-  });
-  g.addEventListener("dblclick", () => zurueck?.());
-  el.append(g);
-  return g;
+  hoehenGriffeEinrichten(wurzel);
 }
 
 // Karten der Fachseiten auf- und zuklappen (Zustand je Überschrift gemerkt)
@@ -154,9 +135,8 @@ export function kacheln(id, panels) {
     for (const pid of reihe) {
       const t = teile.get(pid), p = t.p;
       t.el.hidden = z.aus[pid] ?? !!p.aus;   // p.aus = in der Grundansicht dieser Einheit ausgeblendet
-      t.el.style.gridColumn = `span ${z.breite[pid] || p.breite || 6}`;
+      t.groesse.anwenden(z.breite[pid] || p.breite || 6, z.hoehe[pid] || null);
       t.el.classList.toggle("zu", !!z.zu[pid]);
-      t.koerper.style.height = z.hoehe[pid] ? z.hoehe[pid] + "px" : "";
       t.klappKnopf.textContent = z.zu[pid] ? "▸" : "▾";
       raster.append(t.el);
     }
@@ -175,12 +155,16 @@ export function kacheln(id, panels) {
   }
   for (const p of panels) {
     const koerper = h("div", { class: "kachel2-inhalt" });
+    const alsFenster = async () => { const f = h("div"); await p.render(f); const t = teile.get(p.id); t.fenster = fenster({ id: `kachel.${id}.${p.id}`, titel: p.titel, inhalt: f, breite: 640, hoehe: 560, onClose: () => { t.fenster = null; } }); return t.fenster; };
     const zahl = h("span", { class: "kz-zahl", hidden: true });
     const klappKnopf = h("button", { class: "kk", title: "Auf- oder zuklappen", onclick: () => { const z = zustand(); z.zu[p.id] = !z.zu[p.id]; sichern(z); ordnen(); } }, "▾");
     const kopf = h("header", { class: "kachel2-kopf", draggable: "true", title: "Am Titel ziehen, um die Kachel an eine andere Stelle zu legen" },
       h("span", { class: "kz-griff" }, "⠿"), h("h3", {}, p.titel), zahl, h("span", { class: "wachsen" }),
       h("button", { class: "kk", title: "Diesen Kasten als PDF mit Wappen und Datum", onclick: async () => { const P = await import("./pdf.js"); P.pdfAusElement(koerper, p.titel); } }, "PDF"),
-      h("button", { class: "kk", title: "Als eigenes Fenster lösen (verschiebbar)", onclick: async () => { const f = h("div"); await p.render(f); const t = teile.get(p.id); t.fenster = fenster({ id: `kachel.${id}.${p.id}`, titel: p.titel, inhalt: f, breite: 560, hoehe: 520, onClose: () => { t.fenster = null; } }); } }, "⧉"),
+      h("button", { class: "kk kk-groesse", title: "Größe ändern: breiter, schmaler, höher, alles zeigen, ganzer Bildschirm", onclick: e => { const t = teile.get(p.id); groesseMenue(e.currentTarget, { ...t.groesse,
+        standard: () => { const z = zustand(); delete z.breite[p.id]; delete z.hoehe[p.id]; sichern(z); ordnen(); },
+        gross: async () => { await alsFenster(); teile.get(p.id).fenster?.el.classList.add("max"); } }); } }, "↔"),
+      h("button", { class: "kk", title: "Als eigenes Fenster lösen (verschiebbar, Größe frei wählbar)", onclick: () => alsFenster() }, "⧉"),
       klappKnopf,
       h("button", { class: "kk", title: "Ausblenden (über „Ansicht anpassen“ wieder einblenden)", onclick: () => { const z = zustand(); z.aus[p.id] = true; sichern(z); ordnen(); } }, "✕"));
     const el = h("section", { class: "kachel2", "data-kachel": p.id }, kopf, koerper);
@@ -193,11 +177,9 @@ export function kacheln(id, panels) {
       const z = zustand(); const reihe = [...raster.children].map(x => x.dataset.kachel).filter(x => x !== von);
       reihe.splice(reihe.indexOf(p.id) + (e.offsetX > el.offsetWidth / 2 ? 1 : 0), 0, von); z.reihenfolge = reihe; sichern(z); ordnen();
     });
-    new ResizeObserver(debounce(() => { if (el.hidden || el.classList.contains("zu") || !koerper.style.height) return; const z = zustand(); const px = Math.round(koerper.getBoundingClientRect().height); if (px > 40 && Math.abs((z.hoehe[p.id] || 0) - px) > 4) { z.hoehe[p.id] = px; sichern(z); } }, 300)).observe(koerper);
-    groesseGriff(el, koerper, { spanne: () => +(el.style.gridColumn.match(/span (\d+)/)?.[1] || p.breite || 6),
-      setze: (sp, ho) => { const z = zustand(); z.breite[p.id] = sp; if (ho) z.hoehe[p.id] = ho; sichern(z); },
-      zurueck: () => { const z = zustand(); delete z.breite[p.id]; delete z.hoehe[p.id]; sichern(z); ordnen(); } });
-    teile.set(p.id, { p, el, koerper, zahl, klappKnopf, fenster: null });
+    const groesse = groesseGriff(el, koerper, { spanne: () => +(el.style.gridColumn.match(/span (\d+)/)?.[1] || p.breite || 6),
+      merke: teil => { const z = zustand(); if (teil.spanne) z.breite[p.id] = teil.spanne; if ("hoehe" in teil) { if (teil.hoehe) z.hoehe[p.id] = teil.hoehe; else delete z.hoehe[p.id]; } sichern(z); } });
+    teile.set(p.id, { p, el, koerper, zahl, klappKnopf, groesse, fenster: null });
   }
 
   // Knopf „Ansicht anpassen“: Kacheln ein- und ausblenden, Standard wiederherstellen
@@ -206,7 +188,7 @@ export function kacheln(id, panels) {
     const z = zustand();
     const menue = h("div", { class: "kachel-menue" }, h("b", {}, "Was soll der Arbeitsplatz zeigen?"),
       ...panels.map(p => h("label", { class: "check" }, h("input", { type: "checkbox", checked: !(z.aus[p.id] ?? !!p.aus), style: "width:auto", onchange: e => { const zz = zustand(); zz.aus[p.id] = !e.target.checked; sichern(zz); ordnen(); if (e.target.checked) fuellen(p.id); } }), " " + p.titel, p.fach ? h("span", { class: "muted" }, " · Fachkachel") : null)),
-      h("div", { class: "muted" }, "Kästen am Kopf ziehen, um sie umzustellen. Die Ecke unten rechts ändert Breite und Höhe, ⧉ löst den Kasten als Fenster, PDF erzeugt ein Dokument mit Wappen und Datum."),
+      h("div", { class: "muted" }, "Kästen am Kopf ziehen, um sie umzustellen. Größe: am rechten Rand ziehen für die Breite, am unteren Rand für die Höhe, an der Ecke für beides, oder Knopf ↔ im Kopf. ⧉ löst den Kasten als Fenster, PDF erzeugt ein Dokument mit Wappen und Datum."),
       h("div", { class: "zeile" }, h("button", { class: "klein", onclick: () => { sichern({}); ordnen(); alle(); menue.remove(); } }, "Standard wiederherstellen"), h("button", { class: "klein primaer", onclick: () => menue.remove() }, "Fertig")));
     const r = ev.target.getBoundingClientRect(); menue.style.top = r.bottom + 6 + "px"; menue.style.right = Math.max(8, window.innerWidth - r.right) + "px";
     document.body.append(menue);

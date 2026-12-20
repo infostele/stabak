@@ -3,8 +3,8 @@
 // Zuständigkeit der Stabseinheiten. Dazu: mehrteilige Fragen zerlegen, Bezug auf die vorige Antwort, Ergänzungsfragen.
 // Jede Antwort kommt als Blöcke wie im PDF ({ h }, { p }, { kv }, { tabelle }, { liste }, { hinweis }), damit Anzeige und PDF gleich aussehen.
 // Nichts wird erfunden: Fehlt eine Angabe, steht sie als Lücke da. Planungswerte sind als Annahme gekennzeichnet.
-import { DB, orteErkennen, gemeinde, KATEGORIEN } from "./datenbasis.js";
-import { norm, mz, datumZeit, zeit as uhr, kontaktText } from "./util.js";
+import { DB, orteErkennen, gemeinde, KATEGORIEN, hqLage } from "./datenbasis.js";
+import { norm, mz, datumZeit, zeit as uhr, kontaktText, kontaktWert, eintragWert, aufgabeWert, einheitWert, gemeindeWert, telWert, mailWert } from "./util.js";
 import { EINHEITEN } from "./analyse.js";
 import { einstellung } from "./store.js";
 import { artenIn, gebietErkennen, stichworte, einrichtungFinden, ARTEN } from "./antworten.js";
@@ -27,6 +27,7 @@ export function teilen(text) {
 }
 // Fehlt in einer Folgefrage die Art oder der Ort, wird beides aus der vorigen Antwort übernommen. Die Antwort nennt den Bezug.
 // Übernommen wird nur bei erkennbaren Anschlussfragen ("und Kitas?", "und in Wissen?", "im Umkreis von 10 km", "welche davon", "dort").
+const FRAGEWORT = /^(wer|wo|was|wie|wann|welche[rsmn]?|gibt|hat|haben|kann|koennen|wieviel|zeig\w*|nenn\w*)\b/;
 export function ergaenzen(teil, ctx, { gleicheNachricht = false } = {}) {
   if (!DB.geladen || ctx.zuletzt === "plan" && !artenIn(teil).length) return { text: teil, bezug: "" };
   const t = norm(teil).trim(), orte = orteErkennen(teil), hatArt = artenIn(teil).length > 0, hatOrt = orte.length > 0 || !!gebietErkennen(teil);
@@ -37,7 +38,7 @@ export function ergaenzen(teil, ctx, { gleicheNachricht = false } = {}) {
   const ortText = ctx.vg ? `in der Verbandsgemeinde ${ctx.vg}` : ctx.ort ? `in ${ctx.ort.name}` : "";
   if (!hatArt && ctx.artWort && ["datenbasis", "gefahr"].includes(ctx.zuletzt) && (davon || (rest.length === 0 && (umkreis || /^(und|auch|sowie|oder|in|im|fuer|bei)\b/.test(t))) || (anschluss && rest.length <= 1 && (hatOrt || umkreis))))
     { text = `${ctx.artWort} ${text}`; bez.push(ctx.artName || ctx.artWort); }
-  if (!hatOrt && ortText && (dort || davon || umkreis || ((hatArt || bez.length) && (anschluss || gleicheNachricht || stichworte(teil).length <= 2))))
+  if (!hatOrt && ortText && (dort || davon || umkreis || ((hatArt || bez.length) && (anschluss || gleicheNachricht || (stichworte(teil).length <= 2 && !FRAGEWORT.test(t))))))
     { text = `${text} ${ortText}`; bez.push(ctx.vg ? "Verbandsgemeinde " + ctx.vg : ctx.ort.name); }
   return { text, bezug: bez.length ? "Bezogen auf die vorige Frage: " + bez.join(", ") + "." : "" };
 }
@@ -73,7 +74,7 @@ function abschnitt(dok, nr) {
   const rest = dok.bloecke.slice(i + 1), j = rest.findIndex(b => b.h && (b.stufe || 1) === 1);
   return (j < 0 ? rest : rest.slice(0, j)).filter(b => !b.umbruch);
 }
-export async function planAntwort(frage, ctx, meine) {
+export async function planAntwort(frage, ctx, meine, lageOrt = null) {
   if (!DB.geladen) return null;
   const t = norm(frage), ereignis = EREIGNIS.find(e => e.re.test(t)), fokus = Object.keys(FOKUS).filter(k => FOKUS[k].test(t));
   const orte = orteErkennen(frage), gebiet = gebietErkennen(frage), bezug = PLAN_BEZUG.test(t);
@@ -99,6 +100,7 @@ export async function planAntwort(frage, ctx, meine) {
       if (k.length > 1) zusatz = `${ort.name} liegt an mehreren Gewässern: ${k.map(x => x.gewaesser || "weitere").join(", ")}. Gezeigt wird ${e.gewaesser}. Die Überflutungsflächen eines Ortes gelten in den Gefahrenkarten für alle Gewässer zusammen.`;
     } else if (gw) e = kat.find(x => x.art === "hq" && x.gewaesser === gw && x.ags.length > 1) || kat.find(x => x.art === "hq" && x.gewaesser === gw);
     else if (alt?.art === "hq") e = alt;
+    else if (lageOrt && kat.some(x => x.art === "hq" && x.ags.length === 1 && x.ags[0] === lageOrt.ags)) { e = kat.find(x => x.art === "hq" && x.ags.length === 1 && x.ags[0] === lageOrt.ags); zusatz = `Bezogen auf den Ort der laufenden Lage: ${lageOrt.name}.`; }
     else if (ctx.ort && kat.some(x => x.art === "hq" && x.ags.length === 1 && x.ags[0] === ctx.ort.ags)) e = kat.find(x => x.art === "hq" && x.ags.length === 1 && x.ags[0] === ctx.ort.ags);
     else return klaeren("An welchem Gewässer oder in welchem Ort? Für jeden Ort mit Überflutungsfläche gibt es einen eigenen Musterplan.", gws.slice(0, 5).map(g => `Einsatzplan Hochwasser ${g}`));
   } else {
@@ -106,6 +108,7 @@ export async function planAntwort(frage, ctx, meine) {
     if (vg) { e = kat.find(x => x.art === ereignis.art && x.vg === vg); if (orte[0] && !gebiet) zusatz = `Der Musterplan gilt für die ganze Verbandsgemeinde ${vg}. ${orte[0].name} steht darin als eigener Ort.`; }
     else if (gebiet?.kreis) e = kat.find(x => x.art === ereignis.art && x.kreis);
     else if (alt?.art === ereignis.art) e = alt;
+    else if (lageOrt && kat.some(x => x.art === ereignis.art && x.vg === gemeinde(lageOrt.ags)?.verbandsgemeinde)) { const v = gemeinde(lageOrt.ags).verbandsgemeinde; e = kat.find(x => x.art === ereignis.art && x.vg === v); zusatz = `Bezogen auf den Ort der laufenden Lage (${lageOrt.name}): Verbandsgemeinde ${v}. Den Plan gibt es für jede Verbandsgemeinde${kat.some(x => x.art === ereignis.art && x.kreis) ? " und für den ganzen Kreis" : ""}.`; }
     else if (ctx.vg || ctx.ort) { e = kat.find(x => x.art === ereignis.art && x.vg === (ctx.vg || gemeinde(ctx.ort.ags)?.verbandsgemeinde)); if (e) zusatz = `Bezogen auf die vorige Frage: Verbandsgemeinde ${e.vg}. Den Plan gibt es für jede Verbandsgemeinde${kat.some(x => x.art === ereignis.art && x.kreis) ? " und für den ganzen Kreis" : ""}.`; }
     if (!e) { const vgs = kat.filter(x => x.art === ereignis.art && x.vg).map(x => x.vg); return klaeren(`Für welche Verbandsgemeinde? Den Musterplan „${ereignis.name}“ gibt es je Verbandsgemeinde${kat.some(x => x.art === ereignis.art && x.kreis) ? " und für den ganzen Kreis" : ""}.`, [...(kat.some(x => x.art === ereignis.art && x.kreis) ? [`Einsatzplan ${ereignis.name} im gesamten Landkreis`] : []), ...vgs.slice(0, 4).map(v => `Einsatzplan ${ereignis.name} in der Verbandsgemeinde ${v}`)]); }
   }
@@ -155,7 +158,7 @@ export async function planAntwort(frage, ctx, meine) {
 export async function bedarfAntwort(frage) {
   const t = norm(frage);
   if (PLAN_BEZUG.test(t)) return null;
-  const sache = /(trinkwasser|verpflegung|\bessen\b|mahlzeit|getraenk|toilette|feldbett|versorgungsbedarf|notunterkunft|betreuungsplaetze|bedarf)/.test(t);
+  const sache = /(trinkwasser|\bwasser\b|verpflegung|\bessen\b|mahlzeit|getraenk|toilette|feldbett|versorgungsbedarf|notunterkunft|betreuungsplaetze|bedarf)/.test(t);
   const pm = /(\d[\d.]*)\s*(personen|menschen|einwohner\w*|betroffene\w*|leute|bewohner\w*|evakuierte\w*|einsatzkraefte\w*|kraefte\w*|helfer\w*)/.exec(t);
   if (!sache || !(pm || /(wie ?viel|bedarf|brauchen wir|benoetigen wir|rechne|berechne)/.test(t))) return null;
   if (!pm && (EREIGNIS.some(e => e.re.test(t)) || orteErkennen(frage).length || /aufgabe|#\d/.test(t))) return null;   // dann antwortet der Einsatzplan oder die Aufgabe
@@ -197,8 +200,8 @@ export async function personalAntwort(frage) {
   const einheit = EINHEITEN.find(e => new RegExp(`\\b(${norm(e.kurz || e.id)}|${norm(e.name).split(/[ ,]+/)[0]})\\b`).test(t) && e.id !== "LAGE") || (/\beinheit lage\b|lage und dokumentation/.test(t) ? EINHEITEN.find(e => e.id === "LAGE") : null);
   if (person) {
     const eigene = akt.filter(s => s.mitgliedId === person.id).sort((a, c) => a.von.localeCompare(c.von));
-    b.push({ p: person.name, fett: true }, { kv: [["Stabseinheit", einheitName(person.einheit)], ["Kann auch eingesetzt werden in", (person.weitereEinheiten || []).map(einheitName).join(", ")], ["Aufgabe im Stab", [person.rolle, person.leitung ? "kann die Einheit leiten" : ""].filter(Boolean).join(", ")],
-      ["Telefon dienstlich", person.telefonDienst], ["Mobil dienstlich", person.mobilDienst], ["E-Mail", person.email], ["Qualifikationen", person.qualifikationen], ["Anfahrt zum Stabsraum", person.anfahrtMin ? person.anfahrtMin + " Minuten" : ""], ["Verfügbarkeit", P.verfuegbarText(person)]].filter(x => x[1]) });
+    b.push({ p: { text: person.name, fett: true, blatt: "m/" + person.id } }, { kv: [["Stabseinheit", einheitWert(person.einheit, einheitName(person.einheit))], ["Kann auch eingesetzt werden in", (person.weitereEinheiten || []).map(einheitName).join(", ")], ["Aufgabe im Stab", [person.rolle, person.leitung ? "kann die Einheit leiten" : ""].filter(Boolean).join(", ")],
+      ["Telefon dienstlich", telWert(person.telefonDienst)], ["Mobil dienstlich", telWert(person.mobilDienst)], ["E-Mail", mailWert(person.email)], ["Qualifikationen", person.qualifikationen], ["Anfahrt zum Stabsraum", person.anfahrtMin ? person.anfahrtMin + " Minuten" : ""], ["Verfügbarkeit", P.verfuegbarText(person)]].filter(x => x[1]) });
     b.push(eigene.length ? { liste: eigene.map(zeile) } : { p: lageId ? "In dieser Lage nicht eingeteilt." : "Ohne aktive Lage gibt es keinen Schichtplan.", klein: true });
     b.push({ p: "Private Rufnummern zeige ich nicht an. Sie stehen nur in der Maske der Person.", klein: true });
     folge.push("Wer hat jetzt Dienst?", `Wer ist in der Einheit ${einheitName(person.einheit).split(/[ ,]/)[0]} verfügbar?`);
@@ -207,7 +210,7 @@ export async function personalAntwort(frage) {
   if (/verfuegbar|abwesend|wer kann|wer steht/.test(t)) {
     const l = mitgl.filter(m => !einheit || P.passt(m, einheit.id));
     b.push({ p: `Verfügbarkeit${einheit ? " in " + einheit.name : " im Stab"}: ${l.filter(m => P.verfuegbarText(m).startsWith("verfügbar")).length} von ${l.length} verfügbar`, fett: true },
-      { tabelle: { kopf: ["Name", "Einheit", "Telefon dienstlich", "Anfahrt", "Verfügbarkeit"], anteile: [26, 22, 22, 10, 20], zeilen: l.sort((a, c) => (+a.anfahrtMin || 999) - (+c.anfahrtMin || 999)).map(m => [{ text: m.name, fett: true }, einheitName(m.einheit), m.mobilDienst || m.telefonDienst || "fehlt", m.anfahrtMin ? m.anfahrtMin + " min" : "", P.verfuegbarText(m)]) } });
+      { tabelle: { kopf: ["Name", "Einheit", "Telefon dienstlich", "Anfahrt", "Verfügbarkeit"], anteile: [26, 22, 22, 10, 20], zeilen: l.sort((a, c) => (+a.anfahrtMin || 999) - (+c.anfahrtMin || 999)).map(m => [{ text: m.name, fett: true, blatt: "m/" + m.id }, einheitWert(m.einheit, einheitName(m.einheit)), telWert(m.mobilDienst || m.telefonDienst) || "fehlt", m.anfahrtMin ? m.anfahrtMin + " min" : "", P.verfuegbarText(m)]) } });
     folge.push("Wer hat jetzt Dienst?", "Wo hat der Schichtplan Lücken?");
     return { name: "personal", quelle, bloecke: b, folge, knoepfe, kontext: {} };
   }
@@ -226,7 +229,7 @@ export async function personalAntwort(frage) {
   if (!akt.length || !f) { b.push({ p: akt.length ? "Der Schichtplan dieser Lage ist abgelaufen. Bitte unter Stabspersonal neue Schichten planen." : "Für diese Lage ist noch niemand eingeteilt. Unter Stab › Stabspersonal lässt sich der Schichtplan mit einem Klick vorschlagen." }); return { name: "personal", quelle, bloecke: b, folge: ["Wer ist jetzt verfügbar?"], knoepfe: [{ text: "Schichtplan öffnen", ziel: ["personal", { teil: "plan" }] }], kontext: {} }; }
   const eh = einheit ? [einheit] : EINHEITEN;
   b.push({ p: `${f === lauf ? "Laufende Schicht" : "Nächste Schicht"} ${f.nr}: ${datumZeit(f.von)} bis ${uhr(f.bis)}`, fett: true },
-    { tabelle: { kopf: ["Einheit", "Eingeteilt", "Telefon dienstlich"], anteile: [34, 36, 30], zeilen: eh.map(e => { const l = P.inFenster(akt, f, e.id); const m = l.map(s => mitgl.find(x => x.id === s.mitgliedId)); return [e.name, l.length ? l.map((s, i) => m[i]?.name || s.name).join("\n") : { text: "nicht besetzt", farbe: "#b00014" }, m.map(x => x?.mobilDienst || x?.telefonDienst || "").join("\n")]; }) } });
+    { tabelle: { kopf: ["Einheit", "Eingeteilt", "Telefon dienstlich"], anteile: [34, 36, 30], zeilen: eh.map(e => { const l = P.inFenster(akt, f, e.id); const m = l.map(s => mitgl.find(x => x.id === s.mitgliedId)); return [einheitWert(e.id, e.name), l.length ? { teile: l.flatMap((s, i) => [i ? "\n" : "", m[i] ? { text: m[i].name, blatt: "m/" + m[i].id } : (s.name || "")]) } : { text: "nicht besetzt", farbe: "#b00014" }, { teile: m.flatMap((x, i) => [i ? "\n" : "", telWert(x?.mobilDienst || x?.telefonDienst) || ""]) }]; }) } });
   const leer = eh.filter(e => !P.inFenster(akt, f, e.id).length);
   if (leer.length) b.push({ hinweis: `Nicht besetzt: ${leer.map(e => e.name).join(", ")}.`, art: "rot" });
   folge.push(f === lauf && danach ? "Wer ist für die nächste Schicht eingeteilt?" : "Wer hat jetzt Dienst?", "Wo hat der Schichtplan Lücken?", "Wer ist jetzt verfügbar?");
@@ -250,9 +253,9 @@ export function gefahrAntwort(frage, ctx = {}) {
     const b = [];
     for (const r of einzeln) {
       const x = hq.find(y => y.kennung === r.kennung), w = wt.get(r.kennung);
-      b.push({ p: `${r.name}, ${r.ortsgemeinde || r.ort || ""}`, fett: true }, { kv: [["In Hochwassergefahrenfläche", x ? `ja, ab ${stufeText(x.betroffen_ab)} (Gebäude oder Grundstück berührt die Fläche)` : "nein (laut Gefahrenkarte an der Kartenposition)"],
+      b.push({ p: { teile: [eintragWert(r, { fett: true }), { text: `, ${r.ortsgemeinde || r.ort || ""}`, fett: true }] } }, { kv: [["In Hochwassergefahrenfläche", x ? hqLage(x).text + (hqLage(x).drin ? " (nach der Kartenposition der Einrichtung)" : "") : "nein (laut Gefahrenkarte an der Kartenposition)"],
         ["Wassertiefe bei häufigem Hochwasser (HQ10)", w ? cm(w.hq10_cm) || "an der Kartenposition keine" : "nicht abgefragt"], ["Wassertiefe bei mittlerem Hochwasser (HQ100)", w ? cm(w.hq100_cm) || "an der Kartenposition keine" : "nicht abgefragt"], ["Wassertiefe bei extremem Hochwasser", w ? cm(w.hqextrem_cm) || "an der Kartenposition keine" : "nicht abgefragt"],
-        ["Wassertiefe bei Starkregen (außergewöhnlich, 1 Stunde)", w ? cm(w.sri7_1h_cm) || "keine" : ""], ["Wassertiefe bei Starkregen (extrem, 1 Stunde)", w ? cm(w.sri10_1h_cm) || "keine" : ""], ["Erreichbarkeit", kontaktText(r)]].filter(z => z[1]) });
+        ["Wassertiefe bei Starkregen (außergewöhnlich, 1 Stunde)", w ? cm(w.sri7_1h_cm) || "keine" : ""], ["Wassertiefe bei Starkregen (extrem, 1 Stunde)", w ? cm(w.sri10_1h_cm) || "keine" : ""], ["Erreichbarkeit", kontaktWert(r)]].filter(z => z[1]) });
     }
     b.push({ p: "Wassertiefen an der Kartenposition der Einrichtung aus den amtlichen Gefahrenkarten des Landes (Hochwasser und Sturzflut). Am Gebäude selbst kann der Wert abweichen. Maßgeblich ist die Lage vor Ort.", klein: true });
     const r = einzeln[0];
@@ -262,16 +265,24 @@ export function gefahrAntwort(frage, ctx = {}) {
   const ags = gebiet?.vg ? gebiet.ags : orte.length ? new Set(orte.map(o => o.ags)) : null;
   const gebietName = gebiet?.vg ? `in der Verbandsgemeinde ${gebiet.vg}` : orte.length ? `in ${orte.map(o => o.name).join(", ")}` : "im Landkreis";
   const kats = arten.length ? new Set(arten.flatMap(a => a.a.rows().map(r => r.kennung))) : null;
-  let zeilen = hq.map(x => ({ x, r: jeKennung.get(x.kennung), w: wt.get(x.kennung) })).filter(z => z.r && (!ags || ags.has(z.r.ags)) && (!kats || kats.has(z.x.kennung)));
-  const rang = { hq10: 0, hq100: 1, hqextrem: 2 }, rg = z => rang[norm(String(z.x.betroffen_ab)).replace(/[^a-z0-9]/g, "")] ?? 3;
+  const alleZeilen = hq.map(x => ({ x, r: jeKennung.get(x.kennung), w: wt.get(x.kennung) })).filter(z => z.r && (!ags || ags.has(z.r.ags)) && (!kats || kats.has(z.x.kennung)));
+  // Nur was in der Fläche liegt, zählt. Einrichtungen bis etwa 50 m daneben werden getrennt genannt.
+  let zeilen = alleZeilen.filter(z => hqLage(z.x).drin); const daneben = alleZeilen.filter(z => hqLage(z.x).nah);
+  const rg = z => { const s = String(z.x.betroffen_ab || ""); return /^HQ10\b/.test(s) ? 0 : /^HQ100/.test(s) ? 1 : /^HQextrem/.test(s) ? 2 : 3; };
   zeilen.sort((a, c) => (KATEGORIEN[a.r._kat]?.schutz || 9) - (KATEGORIEN[c.r._kat]?.schutz || 9) || rg(a) - rg(c) || String(a.r.name).localeCompare(String(c.r.name), "de"));
   const b = [], geb = (DB.auswertungen?.Gebaeude_Hochwasser_je_Gemeinde || []).filter(g => !ags || ags.has(g.ags));
   const sum = f => geb.reduce((s, g) => s + (+g[f] || 0), 0);
   b.push({ p: `${arten.length ? arten.map(a => a.a.name).join(", ") : "Einrichtungen"} in Hochwassergefahrenflächen ${gebietName}: ${zeilen.length}`, fett: true });
   if (!arten.length && geb.length) b.push({ kv: [["Gebäude bei häufigem Hochwasser (HQ10)", `${n0(sum("hq10_gebaeude"))}, davon ${n0(sum("hq10_wohngebaeude"))} Wohngebäude`], ["Gebäude bei mittlerem Hochwasser (HQ100)", `${n0(sum("hq100_gebaeude"))}, davon ${n0(sum("hq100_wohngebaeude"))} Wohngebäude`], ["Gebäude bei extremem Hochwasser", `${n0(sum("hqextrem_gebaeude"))}, davon ${n0(sum("hqextrem_wohngebaeude"))} Wohngebäude`]] });
-  if (zeilen.length) b.push({ tabelle: { kopf: ["Einrichtung", "Art", "Ort", "betroffen ab", "Wassertiefe HQ100", "Wassertiefe extrem", "Kontakt"], anteile: [22, 14, 12, 14, 9, 9, 20], zeilen: zeilen.slice(0, 60).map(z => [{ text: z.r.name, fett: (KATEGORIEN[z.r._kat]?.schutz || 9) <= 2 }, KATEGORIEN[z.r._kat]?.label || z.x.kategorie, z.r.ortsgemeinde || z.r.ort || "", stufeText(z.x.betroffen_ab), cm(z.w?.hq100_cm), cm(z.w?.hqextrem_cm), kontaktText(z.r)]) } });
+  if (zeilen.length) b.push({ tabelle: { kopf: ["Einrichtung", "Art", "Ort", "betroffen ab", "Wassertiefe HQ100", "Wassertiefe extrem", "Kontakt"], anteile: [22, 14, 12, 14, 9, 9, 20], zeilen: zeilen.slice(0, 60).map(z => [eintragWert(z.r, { fett: (KATEGORIEN[z.r._kat]?.schutz || 9) <= 2 }), KATEGORIEN[z.r._kat]?.label || z.x.kategorie, gemeindeWert(z.r.ags, z.r.ortsgemeinde) || z.r.ort || "", stufeText(z.x.betroffen_ab), cm(z.w?.hq100_cm), cm(z.w?.hqextrem_cm), kontaktWert(z.r)]) } });
   else b.push({ p: ags ? "In der Auswertung der Gefahrenkarten liegt dort keine erfasste Einrichtung dieser Art in einer Überflutungsfläche. Das gilt nur für Einrichtungen mit Kartenposition." : "Keine Treffer." });
   if (zeilen.length > 60) b.push({ p: `Gezeigt sind 60 von ${zeilen.length}. Bitte auf einen Ort oder eine Art eingrenzen.`, klein: true });
+  if (daneben.length) {
+    daneben.sort((a, c) => (KATEGORIEN[a.r._kat]?.schutz || 9) - (KATEGORIEN[c.r._kat]?.schutz || 9) || String(a.r.name).localeCompare(String(c.r.name), "de"));
+    b.push({ h: `Nicht in der Fläche, aber bis etwa 50 m daneben: ${daneben.length}`, stufe: 2 });
+    if (ags || arten.length) b.push({ tabelle: { kopf: ["Einrichtung", "Art", "Ort", "Kontakt"], anteile: [34, 20, 18, 28], zeilen: daneben.slice(0, 30).map(z => [eintragWert(z.r), KATEGORIEN[z.r._kat]?.label || z.x.kategorie, gemeindeWert(z.r.ags, z.r.ortsgemeinde) || z.r.ort || "", kontaktWert(z.r)]) } });
+    b.push({ p: `Diese Einrichtungen liegen neben der Fläche des extremen Hochwassers. Sie zählen nicht als überflutet, können aber über Zufahrt, Keller oder Versorgung betroffen sein.${ags || arten.length ? (daneben.length > 30 ? ` Gezeigt sind 30 von ${daneben.length}.` : "") : " Für die Liste bitte einen Ort oder eine Art nennen."}`, klein: true });
+  }
   b.push({ p: "Grundlage: amtliche Hochwassergefahrenkarten des Landes (Flächen HQ10, HQ100, HQextrem) und Wassertiefen an der Kartenposition der Einrichtung. Gebäudezahlen sind eine Obergrenze (Umriss berührt die Fläche). Maßgeblich ist die Lage vor Ort.", klein: true });
   const ort = orte[0], folge = [];
   if (ort) folge.push(`Einsatzplan Hochwasser in ${ort.name}`, `Hallen in ${ort.name} und 10 km Umkreis`);
@@ -322,7 +333,7 @@ export function zustaendigAntwort(frage) {
     const p = (THEMEN.find(x => x.id === e.id)?.re.test(thema) ? 3 : 0) + worte.reduce((s, w) => s + (text.includes(w) ? 2 : (w.length > 5 && text.includes(w.slice(0, 5))) || tw.some(x => w.includes(x)) ? 1 : 0), 0);
     return { e, p }; }).filter(x => x.p > 0).sort((a, b) => b.p - a.p).slice(0, 2);
   if (!punkte.length) return null;
-  return { name: "zustaendig", quelle: "Stabseinheiten", bloecke: [{ p: `Dafür ist voraussichtlich zuständig: ${punkte[0].e.name}`, fett: true }, { kv: punkte.map(x => [x.e.name, x.e.zweck]) }, { p: "Zuordnung nach den Aufgabenbeschreibungen der Einheiten. Im Zweifel entscheidet die Leitung.", klein: true }],
+  return { name: "zustaendig", quelle: "Stabseinheiten", bloecke: [{ p: `Dafür ist voraussichtlich zuständig: ${punkte[0].e.name}`, fett: true }, { kv: punkte.map(x => [x.e.name, x.e.zweck]) }, { p: { teile: ["Datenblatt der Einheit: ", ...punkte.flatMap((x, i) => [i ? ", " : "", einheitWert(x.e.id, x.e.name)])] }, klein: true }, { p: "Zuordnung nach den Aufgabenbeschreibungen der Einheiten. Im Zweifel entscheidet die Leitung.", klein: true }],
     folge: [`Was macht die Einheit ${punkte[0].e.name.split(/[ ,]/)[0]}?`, "Wer hat jetzt Dienst?"], knoepfe: [{ text: `Anfrage an ${punkte[0].e.kurz || punkte[0].e.id}`, anfrage: punkte[0].e.id }], kontext: {} };
 }
 
@@ -351,7 +362,7 @@ export function folgefragen({ treffer, daten = {}, d, gestellt = new Set() }) {
     if (!bz.ort && !bz.vg && daten.anzahl > 12) for (const o of (daten.lageOrte?.length ? daten.lageOrte : ["Betzdorf", "Altenkirchen (Westerwald)", "Wissen"]).slice(0, 2)) f.push(`${wort} in ${o} und 10 km Umkreis`);
   }
   if (daten.ortsprofil && bz?.ort) f.push(`Welche Einrichtungen in ${bz.ort.name} liegen im Hochwassergebiet?`, `Pflegeheime in ${bz.ort.name}`, `Einsatzplan Stromausfall für ${bz.ort.name}`);
-  if (daten.einrichtung) f.push(`Wie tief steht das Wasser bei Hochwasser an ${daten.einrichtung.name}?`.replace(/\s+/g, " "));
+  if (daten.einrichtung && daten.einrichtung._lat != null && !["VER", "AMT"].includes(daten.einrichtung._kat)) f.push(`Wie tief steht das Wasser bei Hochwasser an ${daten.einrichtung.name}?`.replace(/\s+/g, " "));
   if (a) { f.push(`Was fehlt noch bei Aufgabe #${a.nr}?`, `Was kostet Aufgabe #${a.nr}?`); if (daten.aufgabeOrt) f.push(`Welche Betriebe können in ${daten.aufgabeOrt} helfen?`); }
   if (treffer.includes("tun")) { if (top) f.push(`Empfehlung zu Aufgabe #${top.nr}`, `Was fehlt noch bei Aufgabe #${top.nr}?`); f.push("Welche Hinweise gibt es für mich?", "Was kommt auf mich zu?"); }
   if (treffer.includes("getan")) f.push("Was muss ich jetzt tun?", "Was kostet die Lage bisher?");

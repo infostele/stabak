@@ -1,6 +1,6 @@
 // Aufgabenfenster und Eingabedialoge: Ablauf in Schritten, Mengen und Kosten, Ort und Lieferweg, Abhängigkeiten,
 // Hinweise, Empfehlungen, Chronik, Abschluss mit Rückfrage. Fremde Aufgaben sind lesbar, aber nicht änderbar.
-import { h, anhaengen, klapp, toast, datumZeit, zeit as uhr, dauerText, isoLokal, eingabe, rueckfrage, sprachKnopf, mz, kontaktEl } from "./util.js";
+import { h, anhaengen, klapp, toast, datumZeit, zeit as uhr, dauerText, isoLokal, eingabe, rueckfrage, sprachKnopf, mz, kontaktEl, eintragLink, blattRef, blattLink } from "./util.js";
 import { alle, hole, onChange, einstellung } from "./store.js";
 import { aktiveLageId } from "./lagebuch.js";
 import { EINHEITEN, einheitVon, PRIO, SCHUTZZIELE } from "./analyse.js";
@@ -333,7 +333,7 @@ async function inhalt(a, neu) {
   // Empfehlungen aus der Datenbasis
   const empf = empfehlungen(a);
   if (empf.length && A.offen(a)) box.append(klapp(`Empfehlungen und Ansprechstellen (${empf.length})`, false, ...empf.map(e => h("div", { class: "empf" + (e.luecke ? " luecke" : "") }, h("b", {}, e.titel), e.text ? h("div", {}, e.text) : null,
-    e.zeilen?.length ? h("table", { class: "tbl" }, ...e.zeilen.map(z => h("tr", {}, h("td", {}, z.r?.kennung && z.r?._lat != null ? h("a", { href: "#", onclick: ev => { ev.preventDefault(); window.stabsportal.zeige("karte", { kennung: z.r.kennung }); } }, z.name) : z.name, h("div", { class: "muted" }, z.zusatz)), h("td", {}, z.ort), h("td", {}, z.r ? kontaktEl(z.r) : z.telefon || h("span", { class: "luecke" }, "Telefon: Lücke")), h("td", { class: "re", style: "white-space:nowrap" }, z.dist != null ? z.dist.toFixed(1).replace(".", ",") + " km" : ""),
+    e.zeilen?.length ? h("table", { class: "tbl" }, ...e.zeilen.map(z => h("tr", {}, h("td", {}, z.r && blattRef(z.r) ? eintragLink(z.r, z.name) : z.name, h("div", { class: "muted" }, z.zusatz)), h("td", {}, z.ort), h("td", {}, z.r ? kontaktEl(z.r) : z.telefon || h("span", { class: "luecke" }, "Telefon: Lücke")), h("td", { class: "re", style: "white-space:nowrap" }, z.dist != null ? z.dist.toFixed(1).replace(".", ",") + " km" : ""),
       h("td", {}, darf && z.r?._lat != null ? h("button", { class: "klein", title: "Als Lieferant oder Abfahrtsort übernehmen", onclick: async () => { await versuch(() => A.aendern(a, { vonOrt: { name: `${z.name}${z.ort ? ", " + z.ort : ""}`, lat: z.r._lat, lon: z.r._lon, kennung: z.r.kennung }, ...(v.felder.some(f => f.id === "partner") ? { mengen: { ...a.mengen, partner: z.name } } : {}) })); neu(); } }, "übernehmen") : null)))) : null)),
     h("button", { class: "klein", onclick: () => window.stabsportal.assistent?.(`Hinweise zu Aufgabe #${a.nr}`) }, "Assistent dazu fragen")));
 

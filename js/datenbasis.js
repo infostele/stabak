@@ -150,11 +150,11 @@ function uebernehmen(d) {
     if (g) g._polygon = f.geometry;
   }
   // Koordinaten der Einträge
-  for (const [k, rows] of Object.entries(DB.kat)) for (const r of rows) {
+  for (const [k, rows] of Object.entries(DB.kat)) rows.forEach((r, nr) => {
     r._lat = parseFloat(r.lat); r._lon = parseFloat(r.lon);
     if (isNaN(r._lat) || isNaN(r._lon)) r._lat = r._lon = null;
-    r._kat = k;
-  }
+    r._kat = k; r._nr = nr;   // _nr = Platz in der Liste der Kategorie, für Verweise auf Einträge ohne Kennung
+  });
   indexBauen();
 }
 
@@ -217,6 +217,24 @@ export function gemeindeVonPunkt(lat, lon) {
 }
 
 export function gemeinde(ags) { return DB.gemeinden.find(g => g.ags === ags); }
+// Lage einer Einrichtung zur amtlichen Hochwassergefahrenfläche (Auswertung Einrichtungen_in_Hochwassergefahrenflaechen, Feld betroffen_ab).
+// Die Auswertung führt auch Einrichtungen, die nur bis etwa 50 m NEBEN der Fläche des extremen Hochwassers liegen. Sie liegen nicht in der Fläche.
+export function hqLage(x) {
+  if (!x) return { drin: false, nah: false, text: "nein bzw. nicht ausgewertet", kurz: "" };
+  const b = String(x.betroffen_ab || "").trim();
+  if (/neben/i.test(b)) return { drin: false, nah: true, text: "nein, liegt aber bis etwa 50 m neben der Fläche des extremen Hochwassers (HQextrem)", kurz: "bis etwa 50 m neben HQextrem" };
+  if (/gesetzlich/i.test(b)) return { drin: true, nah: false, text: "ja, im gesetzlichen Überschwemmungsgebiet (ohne Gefahrenkarte)", kurz: "gesetzliches Überschwemmungsgebiet" };
+  return { drin: true, nah: false, text: "ja, betroffen ab " + (b || "unbekannter Stufe"), kurz: b };
+}
+
+// Eintrag zu einer Kennung oder zu einem Verweis „~KAT~Nummer“ (Einträge ohne Kennung)
+let nachKennung = null, nachKennungFuer = null;
+export function eintragVon(kennung) {
+  const m = /^~([A-Z]+)~(\d+)$/.exec(kennung || "");
+  if (m) return DB.kat[m[1]]?.[+m[2]] || null;
+  if (nachKennungFuer !== DB.kat) { nachKennung = new Map(); for (const rows of Object.values(DB.kat)) for (const r of rows) if (r.kennung) nachKennung.set(r.kennung, r); nachKennungFuer = DB.kat; }
+  return nachKennung.get(kennung) || null;
+}
 
 // Orte in einem Freitext erkennen (Gemeinden, Gemeindeteile)
 export function orteErkennen(text) {

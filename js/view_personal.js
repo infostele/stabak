@@ -109,7 +109,7 @@ function tabelle() {
         h("td", {}, m.qualifikationen || ""),
         h("td", {}, m.anfahrtMin ? `${m.anfahrtMin} min` : "", m.wohnort ? h("div", { class: "muted" }, m.wohnort) : null),
         h("td", {}, h("span", { class: "badge " + (v === "verfügbar" ? "st-ok" : v.startsWith("verfügbar") ? "st-warn" : "st-rot") }, v), n ? h("div", { class: "muted" }, `nächste Schicht ${tag(n.von)} ${zeit(n.von)}, ${kurz(n.einheit)}`) : null, m.erreichbarkeit ? h("div", { class: "muted" }, m.erreichbarkeit) : null),
-        h("td", { style: "white-space:nowrap" }, h("button", { type: "button", class: "klein", title: "Personenblatt mit Stammdaten und Einsatzplanung als PDF", onclick: () => personPdf(m) }, "PDF")));
+        h("td", { style: "white-space:nowrap" }, h("a", { class: "blattlink knopf klein", href: "#blatt/m/" + m.id, "data-blatt": "m/" + m.id, title: "Personenblatt DIN A4 mit Kreiswappen (ohne private Nummern), auch als HTML-Datei und PDF" }, "Blatt"), " ", h("button", { type: "button", class: "klein", title: "Personenblatt mit Stammdaten und Einsatzplanung als PDF", onclick: () => personPdf(m) }, "PDF")));
     }))));
 }
 async function personPdf(m) {

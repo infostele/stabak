@@ -1,7 +1,7 @@
 // Stabsführung: Cockpit mit Lagebericht, Anforderungen von Kräften und Gerät, Stabsbesetzung mit
 // Schichtübergabe, Belegung von Unterkünften und Anlaufstellen, Telefonbuch der Lage, Übungs-Drehbuch.
 // Eigene Umsetzung des Stabsportals (siehe docs/Abgleich_Fremdsysteme.md).
-import { h, anhaengen, datumZeit, zeit, isoLokal, toast, download, toCSV, esc, alterText, eingabe, rueckfrage } from "./util.js";
+import { h, anhaengen, datumZeit, zeit, isoLokal, toast, download, toCSV, esc, alterText, eingabe, rueckfrage, eintragLink, blattLink } from "./util.js";
 import { alle, speichern, einstellung } from "./store.js";
 import { aktiveLage, log } from "./lagebuch.js";
 import { FUNKTIONEN, einheitVon } from "./analyse.js";
@@ -139,7 +139,7 @@ function anfBearbeiten(lage, a) {
     einsatzort: h("input", { value: a.einsatzort || "" }), zweck: h("input", { value: a.zweck || "" }), von: sel(FUNKTIONEN, a.von || "Leitung Verwaltungsstab"),
     anbieter: h("input", { value: a.anbieter || "" }), telefon: h("input", { value: a.telefon || "" }), kosten: h("input", { value: a.kosten || "", placeholder: "Kostenträger, Zusage, Satz" }) };
   const vorschlag = h("div", { style: "font-size:16px" });
-  const suchen = () => { vorschlag.innerHTML = ""; for (const r of anbieterVorschlaege(f.was.value)) vorschlag.append(h("div", {}, h("button", { class: "klein", onclick: () => { f.anbieter.value = `${r.name} (${r.ortsgemeinde || r.ort || ""})`; f.telefon.value = r.telefon_24h || r.telefon || ""; } }, "übernehmen"), ` ${r.name} · ${r.ortsgemeinde || ""} · ${r.ressourcenart || r.geraet_fahrzeuge || r.unterkategorie || ""} · ${r.pruefstatus || ""}`)); if (!vorschlag.children.length) vorschlag.append(h("span", { class: "muted" }, "Kein Treffer in der Datenbasis (Betriebe, Hilfsorganisationen, Feuerwehr).")); };
+  const suchen = () => { vorschlag.innerHTML = ""; for (const r of anbieterVorschlaege(f.was.value)) vorschlag.append(h("div", {}, h("button", { class: "klein", onclick: () => { f.anbieter.value = `${r.name} (${r.ortsgemeinde || r.ort || ""})`; f.telefon.value = r.telefon_24h || r.telefon || ""; } }, "übernehmen"), " ", eintragLink(r), ` · ${r.ortsgemeinde || ""} · ${r.ressourcenart || r.geraet_fahrzeuge || r.unterkategorie || ""} · ${r.pruefstatus || ""}`)); if (!vorschlag.children.length) vorschlag.append(h("span", { class: "muted" }, "Kein Treffer in der Datenbasis (Betriebe, Hilfsorganisationen, Feuerwehr).")); };
   dialogFormular(neuA ? "Neue Anforderung" : `Anforderung A${a.nr}`, [["Was wird gebraucht?", f.was], ["Menge", f.menge], ["Einsatzort / Abschnitt", f.einsatzort], ["Zweck", f.zweck], ["Angefordert von (Stabsfunktion)", f.von],
     ["Anbieter", h("div", {}, f.anbieter, h("button", { class: "klein", style: "margin-top:4px", onclick: suchen }, "In Datenbasis suchen"), vorschlag)], ["Telefon Anbieter", f.telefon], ["Kostenvermerk", f.kosten]], async () => {
     if (!f.was.value.trim()) { toast("Bitte angeben, was gebraucht wird", "warn"); return false; }
@@ -200,7 +200,7 @@ async function unterkuenfte(lage) {
   const pl = rows.filter(k => k.status !== "geschlossen").reduce((t, k) => t + (+k.plaetze || 0), 0), be = rows.reduce((t, k) => t + (+k.belegt || 0), 0);
   anhaengen(box, karte(h("div", { class: "zeile" }, h("h2", { class: "wachsen", style: "margin:0" }, "Unterkünfte, Notunterkünfte und Anlaufstellen"), h("button", { class: "primaer", onclick: () => kapNeu(lage) }, "+ Einrichtung öffnen")),
       h("div", { class: "kacheln", style: "margin-top:8px" }, kachel(rows.filter(r => r.status === "geöffnet").length, "geöffnet"), kachel(be, "Personen untergebracht / betreut"), kachel(Math.max(0, pl - be), "freie Plätze", pl && pl - be < 20 ? "gelb" : ""))),
-    ...rows.map(k => karte(h("div", { class: "zeile" }, h("b", { class: "wachsen" }, k.name), h("span", { class: "badge" }, k.status)),
+    ...rows.map(k => karte(h("div", { class: "zeile" }, h("b", { class: "wachsen" }, k.kennung ? blattLink("e/" + encodeURIComponent(k.kennung), k.name) : k.name), h("span", { class: "badge" }, k.status)),
       h("div", { class: "muted", style: "font-size:16px" }, `${k.ort || ""} · Plätze ${k.plaetze || "?"} · ${k.leitung ? "Leitung: " + k.leitung : ""} ${k.telefon || ""}`),
       h("div", { class: "zeile", style: "margin-top:6px" }, h("span", {}, "Belegt: ", h("b", { style: "font-size:24px" }, String(k.belegt || 0))),
         ...[-10, -1, 1, 10].map(n => h("button", { class: "klein", onclick: async () => { const alt = +k.belegt || 0; k.belegt = Math.max(0, alt + n); k.verlauf = [...(k.verlauf || []), { zeit: new Date().toISOString(), von: einstellung("nutzer", ""), belegt: k.belegt }]; if (k.plaetze && k.belegt >= +k.plaetze) k.status = "voll"; await speichern(k); await log(`${k.name}: Belegung ${alt} → ${k.belegt}`, { art: "Unterbringung", bezug: k.id }); } }, (n > 0 ? "+" : "") + n)),
@@ -225,7 +225,7 @@ let tbFilter = { text: "", art: "" };
 async function telefon(lage) {
   const eigene = await alle("kontakt");
   const ausDb = [["AMT", "Verbandsgemeinde/Gemeinde"], ["BEH", "Behörde"], ["VER", "Versorger"], ["HIO", "Hilfsorganisation/THW"], ["FW", "Feuerwehr"], ["POL", "Polizei"], ["MED", "Medien"], ["NAB", "Nachbarkreis"], ["KRH", "Behörde"], ["NOT", "Sonstige"]]
-    .flatMap(([k, art]) => (DB.kat[k] || []).filter(r => r.telefon || r.telefon_24h || r.stoerungsnummer_24h || r.funktions_email).map(r => ({ name: r.name, organisation: r.traeger_betreiber || r.unterkategorie || KATEGORIEN[k]?.label || k, art, telefon: r.telefon_24h || r.stoerungsnummer_24h || r.telefon, email: r.funktions_email || "", ort: r.ortsgemeinde || r.ort || "", quelle: "Datenbasis " + (r.pruefstatus || "") })));
+    .flatMap(([k, art]) => (DB.kat[k] || []).filter(r => r.telefon || r.telefon_24h || r.stoerungsnummer_24h || r.funktions_email).map(r => ({ r, name: r.name, organisation: r.traeger_betreiber || r.unterkategorie || KATEGORIEN[k]?.label || k, art, telefon: r.telefon_24h || r.stoerungsnummer_24h || r.telefon, email: r.funktions_email || "", ort: r.ortsgemeinde || r.ort || "", quelle: "Datenbasis " + (r.pruefstatus || "") })));
   const liste = [...eigene.map(k => ({ ...k, quelle: "eigener Eintrag" })), ...ausDb];
   const q = tbFilter.text.toLowerCase();
   const tr = liste.filter(k => (!tbFilter.art || k.art === tbFilter.art) && (!q || `${k.name} ${k.organisation} ${k.ort} ${k.telefon} ${k.email}`.toLowerCase().includes(q)));
@@ -236,7 +236,7 @@ async function telefon(lage) {
     h("div", { class: "muted" }, "Eigene Kontakte bleiben im Stab (Browser oder Stabsserver) und werden nie veröffentlicht. Einträge aus der Datenbasis mit Prüfstatus."),
     h("div", { class: "zeile", style: "margin-top:6px" }, suche, art),
     h("table", { class: "tbl", style: "margin-top:8px" }, h("tr", {}, ...["Name", "Organisation", "Art", "Telefon", "E-Mail", "Ort", "Quelle"].map(x => h("th", {}, x))),
-      ...tr.slice(0, 300).map(k => h("tr", {}, h("td", {}, k.name), h("td", {}, k.organisation || ""), h("td", {}, k.art), h("td", {}, h("a", { href: "tel:" + (k.telefon || "").replace(/[^\d+]/g, "") }, k.telefon || "")), h("td", {}, k.email ? h("a", { href: "mailto:" + k.email }, k.email) : ""), h("td", {}, k.ort || ""), h("td", { class: "muted" }, k.quelle)))),
+      ...tr.slice(0, 300).map(k => h("tr", {}, h("td", {}, k.r ? eintragLink(k.r, k.name) : k.name), h("td", {}, k.organisation || ""), h("td", {}, k.art), h("td", {}, h("a", { href: "tel:" + (k.telefon || "").replace(/[^\d+]/g, "") }, k.telefon || "")), h("td", {}, k.email ? h("a", { href: "mailto:" + k.email }, k.email) : ""), h("td", {}, k.ort || ""), h("td", { class: "muted" }, k.quelle)))),
     tr.length > 300 ? h("div", { class: "muted" }, `${tr.length - 300} weitere, bitte Suche eingrenzen.`) : null));
 }
 function kontaktNeu() {

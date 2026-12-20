@@ -31,6 +31,7 @@ import { meineEinheit, offen as aufgabeOffen, einheitDer, ueberfaellig } from ".
 import { aufgabeOeffnen, hinweisElement } from "./aufgabe_fenster.js";
 import { fenster, fensterOffen, dialogeEinrichten, tabellenEinrichten } from "./fenster.js";
 import * as kasten from "./kasten.js";
+import * as datenblatt from "./datenblatt.js";
 import { berechnen as lagestufeBerechnen, skalaElement } from "./lagestufe.js";
 
 // ---------------------------------------------------------------- Symbole (eigene Strichzeichnungen)
@@ -202,7 +203,7 @@ function kopfAktualisieren() {
   const s = store.server, fuss = $("#speicherstatus"); if (!fuss) return;
   fuss.innerHTML = "";
   fuss.append(h("div", {}, h("span", { class: "punkt", style: `background:${s.aktiv ? (s.fehler ? "#e0a000" : "#3fb950") : "#8b96a3"}` }), s.aktiv ? (s.fehler ? "Stabsserver gestört" : "Stabsserver verbunden (Mehrplatz)") : "Einzelplatz: Speicher in diesem Browser"),
-    h("div", { style: db.DB.geladen ? "" : "color:#ffb4a9;font-weight:700" }, db.DB.geladen ? `Datenbasis Stand ${db.DB.meta?.gepackt ? String(db.DB.meta.gepackt).slice(0, 10).split("-").reverse().join(".") : "unbekannt"} · Version 2.1` : "Datenbasis fehlt · Version 2.1"));
+    h("div", { style: db.DB.geladen ? "" : "color:#ffb4a9;font-weight:700" }, db.DB.geladen ? `Datenbasis Stand ${db.DB.meta?.gepackt ? String(db.DB.meta.gepackt).slice(0, 10).split("-").reverse().join(".") : "unbekannt"} · Version 2.2` : "Datenbasis fehlt · Version 2.2"));
 }
 
 // ---------------------------------------------------------------- Anmeldung: Name und Einheit des Arbeitsplatzes
@@ -263,6 +264,9 @@ async function start() {
   await store.oeffnen();
   if (store.nurFluechtig && !window.STABSPORTAL_DEMO) toast("Dieser Browser erlaubt keine dauerhafte Speicherung. Eingaben gehen beim Schließen verloren. Bitte Stabsserver nutzen oder Lagestand regelmäßig sichern.", "warn", 12000);
   await db.ausCacheLaden().catch(e => console.warn(e));
+  // Datenblatt als eigene Seite (Verknüpfung in neuem Tab geöffnet): nur das Blatt zeigen, das übrige Programm startet nicht
+  datenblatt.einrichten();
+  if (location.hash.startsWith("#blatt/") && db.DB.geladen && await datenblatt.einzelseite(location.hash.slice(7))) return;
 
   $("#menueKnopf").append(icon("menue"));
   $("#hinweisKnopf").append(icon("glocke"), h("span", { class: "lk-text" }, "Hinweise"), h("span", { class: "zahl" }));
@@ -270,13 +274,14 @@ async function start() {
   menueBauen();
   await lagewahlFuellen();
   kopfAktualisieren();
-  window.stabsportal = { zeige, profil, assistent: f => assistent.oeffnen(f), aufgabeOeffnen, fruehwarnungNeu: fw.neuPlanen, alsFenster };
+  window.stabsportal = { zeige, profil, assistent: f => assistent.oeffnen(f), aufgabeOeffnen, fruehwarnungNeu: fw.neuPlanen, alsFenster, blatt: datenblatt.oeffnen };
 
   setInterval(() => { $("#uhr").textContent = zeit() + " Uhr"; }, 1000);
   $("#uhr").textContent = zeit() + " Uhr";
   const main = $("#inhalt");
-  const frei = () => document.documentElement.style.setProperty("--frei", main.clientHeight + "px");
-  new ResizeObserver(frei).observe(main); frei();
+  // --frei = Höhe der Arbeitsfläche, --kopf-unten = Unterkante der Kopfleiste (ein Fenster über den ganzen Bildschirm beginnt darunter, das Band ÜBUNG bleibt sichtbar)
+  const frei = () => { document.documentElement.style.setProperty("--frei", main.clientHeight + "px"); document.documentElement.style.setProperty("--kopf-unten", Math.round($("#leiste").getBoundingClientRect().bottom) + "px"); };
+  new ResizeObserver(frei).observe(main); new ResizeObserver(frei).observe($("#leiste")); frei();
 
   $("#menueKnopf").addEventListener("click", () => { const zu = $("#app").classList.toggle("menue-zu"); lsSet("menue.zu", zu ? "1" : "0"); });
   $("#profilKnopf").addEventListener("click", () => profil());
@@ -327,7 +332,11 @@ async function start() {
   // Brücken für Analyse und Karte (statische Datei, unabhängig von der Datenbasis)
   fetch("daten/bruecken.json").then(r => r.ok ? r.json() : null).then(d => { if (d) db.DB.bruecken = d.bruecken; }).catch(() => {});
   dialogeEinrichten(); tabellenEinrichten(document.body);
-  window.addEventListener("hashchange", () => { const k = location.hash.slice(1); if (PUNKTE[k] && k !== aktuell) zeige(k); });
+  window.addEventListener("hashchange", () => {
+    const k = location.hash.slice(1);
+    if (k.startsWith("blatt/")) { history.replaceState(null, "", "#" + (aktuell || "arbeitsplatz")); datenblatt.oeffnen(k.slice(6)); }
+    else if (PUNKTE[k] && k !== aktuell) zeige(k);
+  });
 
   const lage = await aktiveLage();
   if (lage?.uebung && store.einstellung("betriebsart") !== "Übung") { store.setzeEinstellung("betriebsart", "Übung"); kopfAktualisieren(); }

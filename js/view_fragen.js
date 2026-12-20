@@ -1,5 +1,5 @@
 // Fragen an den Assistenten (KI mit Datenbasis-Werkzeugen) bzw. Suche in der Datenbasis ohne KI
-import { anhaengen } from "./util.js";
+import { anhaengen, eintragLink, blattLink } from "./util.js";
 import { h, md, datumZeit, toast, zeit, norm, sprachKnopf } from "./util.js";
 import { alle, speichern, einstellung } from "./store.js";
 import { DB, suche, orteErkennen, kurzprofil, eintragText } from "./datenbasis.js";
@@ -107,8 +107,8 @@ function sucheAntwort(frage) {
   const d = h("div", { class: "msg antwort" });
   for (const o of orte.slice(0, 3)) {
     const p = kurzprofil(o.ags);
-    d.append(h("h4", {}, `Kurzprofil ${p.g.name}`), h("div", {}, `${p.einwohner.toLocaleString("de-DE")} Einwohner (${p.stand}), über 80: ${p.ue80 || "?"} (geschätzt). Pflege stationär: ${p.pflege.length} (${p.pflegePlaetze || "?"} Plätze). Kitas: ${p.kitas.length}. Schulen: ${p.schulen.length}. Kliniken: ${p.krh.map(r => r.name).join(", ") || "keine"}. Feuerwehr: ${p.fw.map(r => r.name).join(", ") || "Lücke"}. Ortsbürgermeister: ${p.ob || "Lücke"}. Strom-Netzbetreiber: ${(p.netzStrom?.netzbetreiber_strom_haeufigster || "Lücke").replace(/ \(SNB\d+\)/, "")} (Ableitung).`));
+    d.append(h("h4", {}, `Kurzprofil ${p.g.name} `, blattLink("g/" + o.ags, "Ortsblatt", "Ortsblatt öffnen (DIN A4, auch als PDF)")), h("div", {}, `${p.einwohner.toLocaleString("de-DE")} Einwohner (${p.stand}), über 80: ${p.ue80 || "?"} (geschätzt). Pflege stationär: ${p.pflege.length} (${p.pflegePlaetze || "?"} Plätze). Kitas: ${p.kitas.length}. Schulen: ${p.schulen.length}. Kliniken: ${p.krh.map(r => r.name).join(", ") || "keine"}. Feuerwehr: ${p.fw.map(r => r.name).join(", ") || "Lücke"}. Ortsbürgermeister: ${p.ob || "Lücke"}. Strom-Netzbetreiber: ${(p.netzStrom?.netzbetreiber_strom_haeufigster || "Lücke").replace(/ \(SNB\d+\)/, "")} (Ableitung).`));
   }
-  d.append(h("h4", {}, `Treffer in der Datenbasis (${treffer.length})`), treffer.length ? h("ul", { style: "font-size:16px" }, ...treffer.map(r => h("li", {}, eintragText(r)))) : h("div", {}, "Keine Treffer. Andere Begriffe versuchen oder im Bereich Datenbasis filtern."));
+  d.append(h("h4", {}, `Treffer in der Datenbasis (${treffer.length})`), treffer.length ? h("ul", { style: "font-size:16px" }, ...treffer.map(r => { const t = eintragText(r), n = r.name || ""; return h("li", {}, ...(n && t.startsWith(n) ? [eintragLink(r), t.slice(n.length)] : [t, " ", eintragLink(r, "Datenblatt")])); })) : h("div", {}, "Keine Treffer. Andere Begriffe versuchen oder im Bereich Datenbasis filtern."));
   return d;
 }

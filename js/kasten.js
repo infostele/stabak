@@ -5,7 +5,8 @@
 // je Einheit und Seite. Die Ansichten selbst müssen dafür nichts tun: Die Kästen werden nach dem Zeichnen eingerichtet.
 import { h, lsGet, lsSet, debounce, toast } from "./util.js";
 import { einstellung } from "./store.js";
-import { fenster, groesseGriff } from "./fenster.js";
+import { fenster } from "./fenster.js";
+import { groesseGriff, groesseMenue } from "./ziehen.js";
 
 const einheit = () => einstellung("meineEinheit", "") || "alle";
 const schl = seite => `kasten.${einheit()}.${seite}`;
@@ -48,20 +49,25 @@ function bauen(k, seite, seitenName, vergeben) {
   const klappen = zu => { k.classList.toggle("zu", zu); klappKnopf.textContent = zu ? "▸" : "▾"; klappKnopf.setAttribute("aria-expanded", String(!zu)); };
   klappKnopf.onclick = () => { const zu = !k.classList.contains("zu"); klappen(zu); setze({ zu }); };
   let frei = null;
+  const loesen = () => {
+    if (frei) return frei.nachVorn();
+    const platz = h("div", { class: "muted kasten-platz" }, "Dieser Kasten ist als Fenster geöffnet. Beim Schließen des Fensters kehrt er hierher zurück.");
+    const hoehe = koerper.style.height, maxH = koerper.style.maxHeight; koerper.style.height = ""; koerper.style.maxHeight = "";   // im Fenster füllt der Inhalt das Fenster
+    koerper.replaceWith(platz);
+    frei = fenster({ id: `kasten.${seite}.${id}`, titel: titel.textContent.trim(), inhalt: koerper, breite: 720, hoehe: 560, onClose: () => { frei = null; koerper.style.height = hoehe; koerper.style.maxHeight = maxH; if (platz.isConnected) platz.replaceWith(koerper); } });
+  };
   const kopf = h("header", { class: "kasten-kopf", draggable: "true", title: "Am Kopf ziehen, um den Kasten an eine andere Stelle zu legen" },
     h("span", { class: "kz-griff", "aria-hidden": "true" }, "⠿"), titel, h("span", { class: "wachsen" }),
     h("button", { class: "kk", type: "button", title: "Diesen Kasten als PDF mit Wappen und Datum", onclick: async () => { const P = await import("./pdf.js"); P.pdfAusElement(koerper, titel.textContent.trim()); } }, "PDF"),
-    h("button", { class: "kk", type: "button", title: "Als eigenes Fenster lösen (frei verschiebbar)", onclick: () => {
-      if (frei) return frei.nachVorn();
-      const platz = h("div", { class: "muted kasten-platz" }, "Dieser Kasten ist als Fenster geöffnet. Beim Schließen des Fensters kehrt er hierher zurück.");
-      koerper.replaceWith(platz);
-      frei = fenster({ id: `kasten.${seite}.${id}`, titel: titel.textContent.trim(), inhalt: koerper, breite: 640, hoehe: 520, onClose: () => { frei = null; if (platz.isConnected) platz.replaceWith(koerper); } });
-    } }, "⧉"),
+    h("button", { class: "kk kk-groesse", type: "button", title: "Größe ändern: breiter, schmaler, höher, alles zeigen, ganzer Bildschirm", onclick: e => groesseMenue(e.currentTarget, { ...k._groesse,
+      standard: () => { setze({ spanne: null, hoehe: null }); anwenden(k, seite); },
+      gross: () => { loesen(); frei?.el.classList.add("max"); } }) }, "↔"),
+    h("button", { class: "kk", type: "button", title: "Als eigenes Fenster lösen (frei verschiebbar, Größe frei wählbar)", onclick: () => loesen() }, "⧉"),
     klappKnopf,
     h("button", { class: "kk", type: "button", title: "Schließen. Über „Ansicht“ oben rechts wieder einblenden.", onclick: () => { k.classList.add("kasten-aus"); setze({ aus: true }); toast(`„${titel.textContent.trim()}“ geschlossen. Wieder einblenden über „Ansicht“ oben rechts.`, "info", 5000); } }, "✕"));
   k.append(kopf, koerper);
   k.classList.add("kasten"); k.dataset.kasten = id;
-  groesseGriff(k, koerper, { spanne: () => +(k.style.gridColumn.match(/span (\d+)/)?.[1] || 12), setze: (spanne, hoehe) => setze({ spanne, hoehe }), zurueck: () => { setze({ spanne: null, hoehe: null }); anwenden(k, seite); } });
+  k._groesse = groesseGriff(k, koerper, { spanne: () => +(k.style.gridColumn.match(/span (\d+)/)?.[1] || 12), merke: teil => setze(teil) });
   // Verschieben: auf einen anderen Kasten derselben Fläche ziehen
   kopf.addEventListener("dragstart", e => { if (e.target.closest("button, input, select, a")) { e.preventDefault(); return; } e.dataTransfer.setData("text/kasten", k.dataset.kasten); e.dataTransfer.effectAllowed = "move"; k.classList.add("zieht"); });
   kopf.addEventListener("dragend", () => { k.classList.remove("zieht"); document.querySelectorAll(".kasten.ziel").forEach(x => x.classList.remove("ziel")); });
@@ -89,8 +95,8 @@ function anwenden(k, seite) {
   k.classList.toggle("kasten-aus", !!z.aus);
   if (z.zu != null) k._klappen?.(!!z.zu);
   const std = +k.dataset.stdSpanne || 12;
-  k.style.gridColumn = `span ${z.spanne || std}`;
-  if (koerper) koerper.style.height = z.hoehe ? z.hoehe + "px" : "";
+  if (k._groesse && koerper) k._groesse.anwenden(z.spanne || std, z.hoehe || null);
+  else k.style.gridColumn = `span ${z.spanne || std}`;
 }
 
 // Fläche = Element, das Kästen direkt enthält: zwölf Spalten, die Kästen lassen sich darin nebeneinander legen
@@ -116,7 +122,7 @@ function richte(wurzel, seite, seitenName) {
       continue;
     }
     if (!k.children.length) continue;
-    kopf?.remove(); k.querySelector(":scope > .groesse-griff")?.remove();
+    kopf?.remove(); k.querySelectorAll(":scope > .groesse-griff").forEach(g => g.remove());
     if (k.dataset.kasten) { vergeben.delete(k.dataset.kasten); delete k.dataset.kasten; }
     if ([...k.children].every(x => x.classList.contains("groesse-griff"))) continue;
     bauen(k, seite, seitenName, vergeben);
@@ -154,7 +160,7 @@ export function ansichtMenue(wurzel, seite, anker) {
       h("button", { class: "klein", onclick: () => { ks.forEach(k => k._klappen?.(false)); const alle = lesen(seite); for (const k of ks) alle[k.dataset.kasten] = { ...(alle[k.dataset.kasten] || {}), zu: false }; schreiben(seite, alle); } }, "Alle aufklappen"),
       h("button", { class: "klein", onclick: () => { ks.forEach(k => k._klappen?.(true)); const alle = lesen(seite); for (const k of ks) alle[k.dataset.kasten] = { ...(alle[k.dataset.kasten] || {}), zu: true }; schreiben(seite, alle); } }, "Alle zuklappen"),
       h("button", { class: "klein", onclick: () => { schreiben(seite, {}); ks.forEach(k => { k.dataset.stdSpanne = k.dataset.stdSpanne || 12; k._klappen?.(false); anwenden(k, seite); }); for (const fl of new Set(ks.map(k => k.parentElement))) ordnen(fl, seite); menue.remove(); toast("Standardansicht dieser Seite wiederhergestellt", "ok"); } }, "Standard wiederherstellen")),
-    h("div", { class: "muted", style: "font-size:14px;margin-top:6px" }, "Kästen am Kopf ziehen zum Umordnen, an der Ecke unten rechts ziehen für Breite und Höhe. Die Ansicht gilt für Ihre Einheit an diesem Arbeitsplatz."));
+    h("div", { class: "muted", style: "font-size:14px;margin-top:6px" }, "Kästen am Kopf ziehen zum Umordnen. Größe: am rechten Rand ziehen für die Breite, am unteren Rand für die Höhe, an der Ecke für beides, oder Knopf ↔ im Kopf des Kastens. Die Ansicht gilt für Ihre Einheit an diesem Arbeitsplatz."));
   const r = anker.getBoundingClientRect();
   Object.assign(menue.style, { position: "fixed", top: r.bottom + 6 + "px", right: Math.max(8, window.innerWidth - r.right) + "px", zIndex: 5000 });
   document.body.append(menue);

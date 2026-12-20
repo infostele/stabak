@@ -30,16 +30,28 @@ export async function wappen() {
   return wappenText;
 }
 
-const text = v => v == null ? "" : String(v);
+// Ein Wert ist Text, Zahl oder ein Objekt: { text, fett, farbe } · { text, blatt: "e/<Kennung>" } (Verweis auf ein Datenblatt)
+// · { text, url } · { text, tel } · { text, mail } · { teile: [Wert, Wert, ...] } (mehrere Teile hintereinander)
+const text = v => v == null ? "" : Array.isArray(v) ? v.map(text).join("") : typeof v === "object" ? (v.teile ? v.teile.map(text).join("") : String(v.text ?? "")) : String(v);
+// Verweise auf Datenblätter führen im PDF zurück ins Stabsportal (Adresse, unter der das Programm gerade läuft)
+const portal = () => /^https?:$/.test(location.protocol) ? location.origin + location.pathname : "";
+const verweis = v => v && typeof v === "object" ? (v.url ? String(v.url) : v.mail ? "mailto:" + v.mail : v.tel ? "tel:" + String(v.tel).replace(/[^\d+]/g, "") : v.blatt && portal() ? portal() + "#blatt/" + v.blatt : null) : null;
 const wer = () => { const n = einstellung("nutzer", ""), e = einheitVon(einstellung("meineEinheit", ""))?.name || ""; return [n, e].filter(Boolean).join(", "); };
 const istUebung = () => einstellung("betriebsart") === "Übung";
 export const dateiname = (dok, zeit = new Date()) => (dok.dateiname || `${dok.art || "Dokument"}_${dok.titel || ""}`).normalize("NFKD").replace(/[\u0300-\u036f]/g, "").replace(/ß/g, "ss").replace(/[^A-Za-z0-9]+/g, "_").replace(/^_|_$/g, "").slice(0, 80) + "_" + zeit.toISOString().slice(0, 16).replace(/[-:]/g, "").replace("T", "_") + ".pdf";
 
 // ---------------------------------------------------------------- Dokument -> pdfmake
 function listeZuPdf(eintraege, tiefe = 0) {
-  return { ul: eintraege.filter(x => x != null && x !== "").map(e => typeof e === "object" ? (e.kinder?.length ? [{ text: text(e.text), bold: !!e.fett }, listeZuPdf(e.kinder, tiefe + 1)] : { text: text(e.text), bold: !!e.fett }) : text(e)), margin: [tiefe ? 0 : 2, 2, 0, 6] };
+  // Ein Listenpunkt ist Text, { text, fett, kinder } oder ein Wert mit Verweisen ({ teile } oder { text, blatt })
+  const kopf = e => e.teile || e.blatt ? zelle(e) : { text: text(e.text), bold: !!e.fett };
+  return { ul: eintraege.filter(x => x != null && x !== "").map(e => typeof e === "object" ? (e.kinder?.length ? [kopf(e), listeZuPdf(e.kinder, tiefe + 1)] : kopf(e)) : text(e)), margin: [tiefe ? 0 : 2, 2, 0, 6] };
 }
-function zelle(v) { return typeof v === "object" && v !== null && !Array.isArray(v) ? { text: text(v.text), bold: !!v.fett, color: v.farbe || undefined } : text(v); }
+function zelle(v) {
+  if (typeof v !== "object" || v === null || Array.isArray(v)) return text(v);
+  if (v.teile) return { text: v.teile.map(x => { const z = zelle(x); return typeof z === "string" ? { text: z } : z; }) };
+  const l = verweis(v);
+  return { text: text(v), bold: !!v.fett, color: v.farbe || (l ? "#0b4f7a" : undefined), ...(l ? { link: l } : {}) };
+}
 function tabelleZuPdf(t, breite) {
   const kopf = (t.kopf || []).map(text), zeilen = (t.zeilen || []).map(z => z.map(zelle)), n = Math.max(kopf.length, ...zeilen.map(z => z.length), 1);
   const lang = i => { const w = [kopf[i]?.length || 0, ...zeilen.slice(0, 80).map(z => text(z[i]?.text ?? z[i]).length)]; return Math.min(46, Math.max(5, Math.max(kopf[i]?.length || 0, w.reduce((a, b) => a + b, 0) / Math.max(1, w.length) * 1.25))); };
@@ -57,8 +69,9 @@ function blockZuPdf(b, breite) {
   if (b.umbruch) return { text: "", pageBreak: "after" };
   if (b.h != null) { const s = b.stufe || 2; return s === 1 ? { stack: [{ text: text(b.h), fontSize: 14, bold: true, color: BLAU, margin: [0, 12, 0, 3], style: "kopfteil" }, { canvas: [{ type: "line", x1: 0, y1: 0, x2: breite, y2: 0, lineWidth: 2, lineColor: GELB }], style: "kopfteil" }], margin: [0, 0, 0, 8], unbreakable: true, headlineLevel: 1 }
     : { text: text(b.h), fontSize: s === 2 ? 11.5 : 10.5, bold: true, color: BLAU, margin: [0, s === 2 ? 9 : 6, 0, 3], headlineLevel: s }; }
-  if (b.p != null) return { text: text(b.p), fontSize: b.klein ? 8.5 : 10, bold: !!b.fett, color: b.klein ? GRAU : undefined, margin: [0, 0, 0, 5] };
-  if (b.kv) { const z = b.kv.filter(x => x && text(x[1]) !== ""); return z.length ? { table: { widths: [Math.round(breite * .3), "*"], body: z.map(([k, v]) => [{ text: text(k), color: GRAU }, text(v)]) }, layout: { hLineWidth: i => i ? .5 : 0, vLineWidth: () => 0, hLineColor: () => LINIE, paddingLeft: () => 2, paddingTop: () => 2.5, paddingBottom: () => 2.5 }, margin: [0, 0, 0, 9] } : null; }
+  if (b.p != null) { const z = typeof b.p === "object" ? zelle(b.p) : null;   // Absatz mit Verknüpfungen ({ teile } oder { text, blatt })
+    return { ...(z && typeof z === "object" ? z : { text: text(b.p) }), fontSize: b.klein ? 8.5 : 10, ...(b.fett ? { bold: true } : {}), ...(b.klein ? { color: GRAU } : {}), margin: [0, 0, 0, 5] }; }
+  if (b.kv) { const z = b.kv.filter(x => x && text(x[1]) !== ""); return z.length ? { table: { widths: [Math.round(breite * .3), "*"], body: z.map(([k, v]) => [{ text: text(k), color: GRAU }, zelle(v)]) }, layout: { hLineWidth: i => i ? .5 : 0, vLineWidth: () => 0, hLineColor: () => LINIE, paddingLeft: () => 2, paddingTop: () => 2.5, paddingBottom: () => 2.5 }, margin: [0, 0, 0, 9] } : null; }
   if (b.tabelle) return tabelleZuPdf(b.tabelle, breite);
   if (b.liste) return b.liste.length ? listeZuPdf(b.liste) : null;
   if (b.hinweis != null) { const f = { warn: ["#fff4d6", "#8a5a00"], rot: ["#fdecea", "#b00014"], info: ["#eef3f6", BLAU] }[b.art || "info"]; return { table: { widths: ["*"], body: [[{ text: text(b.hinweis), color: f[1], fillColor: f[0], margin: [5, 4, 5, 4] }]] }, layout: "noBorders", margin: [0, 2, 0, 8] }; }
@@ -119,13 +132,22 @@ export async function pdfErstellen(dok, { herunterladen = true } = {}) {
 }
 
 // ---------------------------------------------------------------- Dokument -> Anzeige im Programm
-function listeHtml(eintraege) { return h("ul", {}, ...eintraege.filter(x => x != null && x !== "").map(e => typeof e === "object" ? h("li", {}, e.fett ? h("b", {}, text(e.text)) : text(e.text), e.kinder?.length ? listeHtml(e.kinder) : null) : h("li", {}, text(e)))); }
-const zelleHtml = v => typeof v === "object" && v !== null ? h("td", { style: v.farbe ? `color:${v.farbe}` : "" }, v.fett ? h("b", {}, text(v.text)) : text(v.text)) : h("td", {}, text(v));
+function listeHtml(eintraege) { return h("ul", {}, ...eintraege.filter(x => x != null && x !== "").map(e => typeof e === "object" ? h("li", {}, e.teile || e.blatt ? wertHtml(e) : e.fett ? h("b", {}, text(e.text)) : text(e.text), e.kinder?.length ? listeHtml(e.kinder) : null) : h("li", {}, text(e)))); }
+// Wert für die Anzeige: Verweise werden zu anklickbaren Verknüpfungen (Datenblatt, Telefon, E-Mail, Internet)
+export function wertHtml(v) {
+  if (v == null || typeof v !== "object" || Array.isArray(v)) return text(v);
+  if (v.teile) return h("span", {}, ...v.teile.map(wertHtml));
+  const t = text(v), l = verweis(v);
+  const el = v.blatt ? h("a", { class: "blattlink", href: "#blatt/" + v.blatt, "data-blatt": v.blatt, title: "Datenblatt öffnen (DIN A4, auch als PDF)" }, t)
+    : l ? h("a", { href: l, ...(v.url ? { target: "_blank", rel: "noopener" } : {}) }, t) : t;
+  return v.fett ? h("b", {}, el) : el;
+}
+const zelleHtml = v => h("td", { style: v && typeof v === "object" && v.farbe ? `color:${v.farbe}` : "" }, wertHtml(v));
 export function blockHtml(b) {
   if (b == null || b.umbruch) return null;
   if (b.h != null) return h(b.stufe === 1 ? "h3" : "h4", { class: b.stufe === 1 ? "dok-h1" : "" }, text(b.h));
-  if (b.p != null) return h("p", { class: b.klein ? "muted" : "", style: b.fett ? "font-weight:700" : "" }, text(b.p));
-  if (b.kv) { const z = b.kv.filter(x => x && text(x[1]) !== ""); return z.length ? h("table", { class: "kv" }, ...z.map(([k, v]) => h("tr", {}, h("td", {}, text(k)), h("td", {}, text(v))))) : null; }
+  if (b.p != null) return h("p", { class: b.klein ? "muted" : "", style: b.fett ? "font-weight:700" : "" }, typeof b.p === "object" ? wertHtml(b.p) : text(b.p));
+  if (b.kv) { const z = b.kv.filter(x => x && text(x[1]) !== ""); return z.length ? h("table", { class: "kv" }, ...z.map(([k, v]) => h("tr", {}, h("td", {}, text(k)), h("td", {}, wertHtml(v))))) : null; }
   if (b.tabelle) return (b.tabelle.zeilen || []).length || (b.tabelle.kopf || []).length ? h("table", { class: "tbl" }, b.tabelle.kopf?.length ? h("thead", {}, h("tr", {}, ...b.tabelle.kopf.map(k => h("th", {}, text(k))))) : null, h("tbody", {}, ...(b.tabelle.zeilen || []).map(z => h("tr", {}, ...z.map(zelleHtml))))) : null;
   if (b.liste) return b.liste.length ? listeHtml(b.liste) : null;
   if (b.hinweis != null) return h("div", { class: b.art === "rot" ? "alarm" : b.art === "warn" ? "warnung" : "hinweis" }, text(b.hinweis));

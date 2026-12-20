@@ -1,5 +1,5 @@
 // Was-wäre-wenn (Planspiel) und Resilienz-Kennzahlen je Gemeinde
-import { h, toast, datumZeit, toCSV, download, anhaengen } from "./util.js";
+import { h, toast, datumZeit, toCSV, download, anhaengen, eintragLink, blattLink } from "./util.js";
 import { alle, speichern } from "./store.js";
 import { DB, KATEGORIEN, kurzprofil, orteErkennen, strassenErkennen, strassenAbschnitt } from "./datenbasis.js";
 import { auswerten, SCHUTZZIELE, PRIO } from "./analyse.js";
@@ -163,16 +163,16 @@ function zeigeErgebnis(s) {
         s.expo.mitTiefe ? kachel(s.expo.tief50, "davon mit mehr als 50 cm Wasser am Gebäude (amtliche Tiefen)", s.expo.tief50 ? "rot" : "") : null),
       h("details", {}, h("summary", {}, "Gemeinden nach geschätzten Einwohnern in der Gefahrenfläche"),
         h("table", { class: "tbl" }, h("tr", {}, ...["Gemeinde", "Anteil Ortslage", "Einwohner (Schätzung)", ...(s.expo.mitGeb ? ["Gebäude", "Wohngebäude"] : [])].map(x => h("th", {}, x))),
-          ...s.expo.jeGem.slice(0, 60).map(g => h("tr", {}, h("td", {}, g.name), h("td", {}, (g.anteil * 100).toFixed(1) + " %"), h("td", {}, g.ew), ...(s.expo.mitGeb ? [h("td", {}, g.geb ?? "–"), h("td", {}, g.wohn ?? "–")] : []))))),
+          ...s.expo.jeGem.slice(0, 60).map(g => h("tr", {}, h("td", {}, blattLink("g/" + g.ags, g.name, "Ortsblatt öffnen (DIN A4, auch als PDF)")), h("td", {}, (g.anteil * 100).toFixed(1) + " %"), h("td", {}, g.ew), ...(s.expo.mitGeb ? [h("td", {}, g.geb ?? "–"), h("td", {}, g.wohn ?? "–")] : []))))),
       s.expo.heime?.length ? h("details", {}, h("summary", {}, `Heime laut Liegenschaftskataster in der Gefahrenfläche (${s.expo.heime.length})`),
         h("p", { class: "muted" }, "Gebäudefunktion aus ALKIS, ohne Namen. Abgleich mit der Kategorie Pflege nötig."),
         h("ul", { style: "font-size:16px" }, ...s.expo.heime.map(r => h("li", {}, `${r.funktion} · ${r.ortsgemeinde} · ${r.grundflaeche_m2} m² Grundfläche · ab ${r.hq_stufe.toUpperCase()} · ${(+r.lat).toFixed(5)}, ${(+r.lon).toFixed(5)}`)))) : null,
       h("details", {}, h("summary", {}, "Einrichtungen in der Gefahrenfläche nach Kategorie"),
         ...Object.entries(s.expo.jeKat).sort((a, b) => (KATEGORIEN[a[0]]?.schutz || 9) - (KATEGORIEN[b[0]]?.schutz || 9)).map(([kat, rows]) => h("details", {}, h("summary", {}, `${KATEGORIEN[kat]?.label || kat} (${rows.length})`),
-          h("ul", { style: "font-size:16px" }, ...rows.slice().sort((a, b) => (b.tiefe ?? -1) - (a.tiefe ?? -1)).slice(0, 80).map(x => h("li", {}, x.tiefe != null ? h("b", {}, `Wassertiefe ${tiefeText(x.tiefe)} · `) : null, `${x.name} · ${x.unterkategorie} · ${x.strasse}, ${x.ortsgemeinde} · ${x.betroffen_ab} · ${x.pruefstatus}`))))))) : null,
+          h("ul", { style: "font-size:16px" }, ...rows.slice().sort((a, b) => (b.tiefe ?? -1) - (a.tiefe ?? -1)).slice(0, 80).map(x => h("li", {}, x.tiefe != null ? h("b", {}, `Wassertiefe ${tiefeText(x.tiefe)} · `) : null, eintragLink(x), ` · ${x.unterkategorie} · ${x.strasse}, ${x.ortsgemeinde} · ${x.betroffen_ab} · ${x.pruefstatus}`))))))) : null,
     s.sri ? h("div", {}, h("h3", {}, `Einrichtungen mit Wasser bei Starkregen (${s.sri.length})`),
       h("table", { class: "tbl" }, h("tr", {}, ...["Einrichtung", "Kategorie", "Gemeinde", "SRI 7, 1 h", "SRI 10, 1 h", "SRI 10, 4 h"].map(x => h("th", {}, x))),
-        ...s.sri.slice(0, 150).map(r => h("tr", {}, h("td", {}, r.name), h("td", {}, KATEGORIEN[r.kategorie]?.label || r.kategorie), h("td", {}, r.ortsgemeinde), h("td", {}, tiefeText(r.sri7)), h("td", {}, h("b", {}, tiefeText(r.sri10))), h("td", {}, tiefeText(r.sri10_4)))))) : (s.art === "starkregen" ? h("div", { class: "warnung" }, "Wassertiefen an Einrichtungen fehlen (07_Auswertungen/Wassertiefen_Einrichtungen.csv, erzeugt mit werkzeuge/wassertiefen_abfragen.py). Einzelne Stellen lassen sich in der Karte abfragen.") : null),
+        ...s.sri.slice(0, 150).map(r => h("tr", {}, h("td", {}, eintragLink(r)), h("td", {}, KATEGORIEN[r.kategorie]?.label || r.kategorie), h("td", {}, r.ortsgemeinde), h("td", {}, tiefeText(r.sri7)), h("td", {}, h("b", {}, tiefeText(r.sri10))), h("td", {}, tiefeText(r.sri10_4)))))) : (s.art === "starkregen" ? h("div", { class: "warnung" }, "Wassertiefen an Einrichtungen fehlen (07_Auswertungen/Wassertiefen_Einrichtungen.csv, erzeugt mit werkzeuge/wassertiefen_abfragen.py). Einzelne Stellen lassen sich in der Karte abfragen.") : null),
     erreichbarkeitBlock(s.erreich),
     kaskadenBlock(s.kask),
     h("h3", {}, "Vorbereitende Aufgaben (aus dem Regelwerk)"),

@@ -1,5 +1,5 @@
 // Datenbasis: laden, Überblick, durchsuchen
-import { anhaengen , rueckfrage } from "./util.js";
+import { anhaengen, rueckfrage, eintragLink } from "./util.js";
 import { h, datumZeit, toast, toCSV, download, debounce } from "./util.js";
 import { DB, KATEGORIEN, ausOrdnerLaden, ausPaketLaden, verwerfen, statistik, suche } from "./datenbasis.js";
 import { log } from "./lagebuch.js";
@@ -51,7 +51,7 @@ export async function render(container) {
     rows = rows.filter(r => r._kat !== "GEM");
     tabelle.append(h("div", { class: "zeile muted" }, `${rows.length} Einträge`, h("button", { class: "klein", onclick: () => download("Datenbasis_Auswahl.csv", toCSV(rows.map(({ _lat, _lon, _kat, _dist, ...r }) => r)), "text/csv") }, "CSV")),
       h("div", { class: "tabellenbox" }, h("table", { class: "tbl" }, h("tr", {}, ...["Kennung", "Name", "Art", "Anschrift", "Gemeinde", "Telefon", "E-Mail", "Prüfstatus", "Stand", "Lücken"].map(x => h("th", {}, x))),
-        ...rows.slice(0, 500).map(r => h("tr", {}, h("td", { style: "white-space:nowrap" }, r.kennung), h("td", {}, r.name), h("td", {}, r.unterkategorie || r.art || ""), h("td", {}, [r.strasse, [r.plz, r.ort].filter(Boolean).join(" ")].filter(Boolean).join(", ")), h("td", {}, r.ortsgemeinde || ""), h("td", {}, [r.telefon, r.telefon_24h && "24h: " + r.telefon_24h, r.stoerungsnummer_24h && "Störung: " + r.stoerungsnummer_24h].filter(Boolean).join(" · ")), h("td", {}, r.funktions_email ? h("a", { href: "mailto:" + r.funktions_email }, r.funktions_email) : ""), h("td", {}, r.pruefstatus || ""), h("td", {}, r.quelle_stand || r.abrufdatum || ""), h("td", { class: "muted" }, r.luecken || ""))))));
+        ...rows.slice(0, 500).map(r => h("tr", {}, h("td", { style: "white-space:nowrap" }, r.kennung), h("td", {}, eintragLink(r)), h("td", {}, r.unterkategorie || r.art || ""), h("td", {}, [r.strasse, [r.plz, r.ort].filter(Boolean).join(" ")].filter(Boolean).join(", ")), h("td", {}, r.ortsgemeinde || ""), h("td", {}, [r.telefon, r.telefon_24h && "24h: " + r.telefon_24h, r.stoerungsnummer_24h && "Störung: " + r.stoerungsnummer_24h].filter(Boolean).join(" · ")), h("td", {}, r.funktions_email ? h("a", { href: "mailto:" + r.funktions_email }, r.funktions_email) : ""), h("td", {}, r.pruefstatus || ""), h("td", {}, r.quelle_stand || r.abrufdatum || ""), h("td", { class: "muted" }, r.luecken || ""))))));
   };
   anhaengen(box, h("div", { class: "karte" }, h("h3", { style: "margin-top:0" }, "Durchsuchen"),
     h("div", { class: "zeile" },

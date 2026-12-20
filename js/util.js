@@ -261,6 +261,24 @@ export function kontaktTeile(r) {
   return t;
 }
 export const kontaktText = r => kontaktTeile(r).map(x => `${x.art} ${x.wert}`).join(" · ");
+// Erreichbarkeit als Wert für Dokumente: Telefon und E-Mail sind anklickbar (Anzeige und PDF)
+export const kontaktWert = r => { const t = kontaktTeile(r); return t.length ? { teile: t.flatMap((x, i) => [(i ? " · " : "") + (x.art === "Tel." || x.art === "E-Mail" ? "" : x.art + " "), { text: x.wert, [x.typ === "mail" ? "mail" : "tel"]: x.wert }]) } : ""; };
+
+// ---------------------------------------------------------------- Verweise auf Datenblätter (DIN A4 mit Kreiswappen)
+// ref: "e/<Kennung>" Eintrag der Datenbasis · "a/<id>" Aufgabe · "u/<Einheit>" Stabseinheit · "g/<AGS>" Gemeinde · "p/<Plan>" Einsatzplan · "m/<id>" Stabsmitglied
+export const blattRef = r => !r ? null : r.kennung ? "e/" + encodeURIComponent(r.kennung) : r._kat && r._nr != null ? `e/~${r._kat}~${r._nr}` : null;
+export function blattLink(ref, text, titel = "Datenblatt öffnen (DIN A4, auch als PDF)") {
+  return ref ? h("a", { class: "blattlink", href: "#blatt/" + ref, "data-blatt": ref, title: titel }, text ?? "") : document.createTextNode(text ?? "");
+}
+export const eintragLink = (r, text = r?.name || "") => blattLink(blattRef(r), text);
+// derselbe Verweis als Wert für Tabellen und Listen in Dokumenten
+export const eintragWert = (r, extra = {}) => ({ text: r?.name || "", ...(blattRef(r) ? { blatt: blattRef(r) } : {}), ...extra });
+export const aufgabeWert = (a, text = "#" + a.nr) => ({ text, blatt: "a/" + a.id });
+export const einheitWert = (id, text) => id ? { text: text || id, blatt: "u/" + id } : (text || "");
+export const gemeindeWert = (ags, text) => ags && text ? { text, blatt: "g/" + ags } : (text || "");
+export const telWert = t => { const w = telefonLesbar(t); return w ? { text: w, tel: w } : ""; };
+export const mailWert = m => { const w = String(m || "").trim(); return /^\S+@\S+\.\S+$/.test(w) ? { text: w, mail: w } : w; };
+export const urlWert = u => { const w = String(u || "").trim(); return /^(https?:\/\/|www\.)\S+$/i.test(w) ? { text: w, url: /^https?:/i.test(w) ? w : "https://" + w } : w; };
 export function kontaktEl(r, { leer = "Telefon: Lücke" } = {}) {
   const t = kontaktTeile(r);
   if (!t.length) return h("span", { class: "luecke" }, leer);
